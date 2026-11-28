@@ -33,7 +33,7 @@ Checked the directory's pre-submission list (manifest fields, validate, file siz
 - 2026-10-04: submitted to the Claude plugin directory, https://claude.ai/directory/manage/plugins/4128fd90-c6f1-41c9-aa8f-c22ad7810d6e (validated main@66a40ec, Scheduled check only, auto-publish on); 1 credential hold (4 findings: env-var reads in rw.py and tests beside XML-namespace and Gutenberg URLs, false positives); status after submit: in review
 
 ## 2026-10-23 scanned books say so (books track 10)
-L-011 built: info, toc and read print a `no text layer` note on a PDF or EPUB under 10 words a page, naming a same-name copy beside it, OCR and page-image commands. Calibrated on 83 real books (6 scans at 0 words a page, the next 132). Eval outcome-2 3/3 with, 0/3 without (T-20261023-1); outcome-1 marked held out. Decision: [decisions/2026-10-23-scan-note-threshold-and-routes.md](decisions/2026-10-23-scan-note-threshold-and-routes.md).
+L-011 built: info, toc and read print a `no text layer` note on a PDF or EPUB under 10 words a page, naming a same-name copy beside it, OCR and page-image commands. Calibrated on 83 real books (6 scans at 0 words a page, the next 132). Eval outcome-2 3/3 with, 0/3 without (T-20261023-1); outcome-1 marked held out. Decision: [decisions/2026-10-23-scan-note-threshold-and-routes.md](../decisions/2026-10-23-scan-note-threshold-and-routes.md).
 ## [2026-10-23] index | rebuilt (6 entries)
 
 ## 2026-11-01 grep offsets for giant sections (0.3.0)

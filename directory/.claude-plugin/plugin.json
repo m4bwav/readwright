@@ -1,0 +1,25 @@
+{
+  "name": "readwright",
+  "icon": "./.claude-plugin/icon.png",
+  "version": "0.71.2",
+  "description": "Read ebooks and documents a section at a time instead of dumping them into context: outline, then only the chapters needed, then search. Covers EPUB, DOCX, PDF, MOBI, Office files and more, and reports DRM without removing it. The standard-library Python CLI the skill runs is in the GitHub repository.",
+  "author": {
+    "name": "Mark Rogers"
+  },
+  "license": "MIT",
+  "keywords": [
+    "epub",
+    "ebook",
+    "docx",
+    "documents",
+    "text-extraction",
+    "agent-skills",
+    "evergreen"
+  ],
+  "skills": "./skills",
+  "repository": "https://github.com/m4bwav/readwright",
+  "homepage": "https://github.com/m4bwav/readwright",
+  "documentationUrl": "https://github.com/m4bwav/readwright#readme",
+  "supportUrl": "https://github.com/m4bwav/readwright/issues",
+  "privacyPolicyUrl": "https://github.com/m4bwav/readwright#privacy"
+}

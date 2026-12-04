@@ -1,7 +1,7 @@
 {
   "name": "readwright",
   "icon": "./.claude-plugin/icon.png",
-  "version": "0.72.0",
+  "version": "0.72.1",
   "description": "Read ebooks and documents a section at a time instead of dumping them into context: outline, then only the chapters needed, then search. Covers EPUB, DOCX, PDF, MOBI, Office files and more, and reports DRM without removing it. The standard-library Python CLI the skill runs is in the GitHub repository.",
   "author": {
     "name": "Mark Rogers"

@@ -15,6 +15,7 @@ Commands
                                     [--with-next]
   grep  FILE PATTERN [-C N] [-A N] [-i] [-F] [--max N] [--width N] [--count]
   dump  FILE --out FILE [--format txt|md]
+  quotes FILE "q" ["q" ...] [--from QFILE] [--json]  check each quote is in the text; exit 3 if any is MISSING
   formats                           supported formats and which external tools are present
 
 Common options: --member NAME (a file inside a zip), --via pandoc|markitdown,
@@ -26,11 +27,14 @@ mutool), MOBI/AZW/AZW3/PRC/PDB/LIT/DJVU/CHM (calibre ebook-convert), DOC/XLS/PPT
 (LibreOffice soffice, or antiword for DOC). Nothing is ever installed. DRM is
 detected and reported, never removed. Macros and scripts are never run.
 
-Exit codes: 0 ok, 1 error, 2 refused (text larger than --max-chars and no selector).
+Exit codes: 0 ok, 1 error, 2 refused (text larger than --max-chars and no selector), 3 quotes: a quote is MISSING.
 """
+# harvestwright: alla-kg-citations https://github.com/Shubhamsaboo/awesome-llm-apps/tree/main/rag_tutorials/knowledge_graph_rag_citations adopt-partly - 2026-12-03
 from __future__ import annotations
 
 import argparse
+import unicodedata
+import bisect
 import csv
 import collections
 import email
@@ -55,7 +59,7 @@ from pathlib import Path
 from urllib.parse import unquote, urldefrag
 import xml.etree.ElementTree as ET
 
-VERSION = "0.72.0"
+VERSION = "0.72.1"
 BIG_SECTION_CHARS = 200_000
 
 MB = 1024 * 1024
@@ -66,7 +70,7 @@ CHUNK_WORDS = 3_000                                     # unstructured text is s
 DEFAULT_MAX_CHARS = 25_000    # under Claude Code's 30,000-character inline limit for command output (T-20260929-4)
 SHORT_WORDS = 300                                       # a section this short is probably a chapter's title page
 
-EXIT_OK, EXIT_ERR, EXIT_REFUSED = 0, 1, 2
+EXIT_OK, EXIT_ERR, EXIT_REFUSED, EXIT_MISSING = 0, 1, 2, 3
 
 
 class RWError(Exception):
@@ -6259,6 +6263,83 @@ def loose_typography(pat: str) -> str:
     return "".join(out)
 
 
+QUOTE_MAP = str.maketrans({"\u2018": "'", "\u2019": "'", "\u201a": "'", "\u201b": "'", "\u2032": "'", "\u00b4": "'",
+                           "\u201c": '"', "\u201d": '"', "\u201e": '"', "\u201f": '"', "\u2033": '"', "\u00ab": '"', "\u00bb": '"',
+                           "\u2010": "-", "\u2011": "-", "\u2012": "-", "\u2013": "-", "\u2014": "-", "\u2015": "-", "\u2212": "-",
+                           "\u00ad": None, "\u200b": None})
+
+
+def quote_norm(t: str) -> str:
+    """Text as compared by `quotes`: NFKC, straight quotes and dashes, a hyphen between letters made a
+    space (a hyphen between digits, as in 20-30, stays), whitespace collapsed, case folded."""
+    t = unicodedata.normalize("NFKC", t).translate(QUOTE_MAP)
+    t = re.sub(r"(?<=[^\W\d_])-\s*(?=[^\W\d_])", " ", t)
+    return re.sub(r"\s+", " ", t).strip().casefold()
+
+
+def quote_key(t: str) -> str:
+    """quote_norm without spaces, so well-known, well known and a line-break extra-ordinary all match."""
+    return t.replace(" ", "")
+
+
+def cmd_quotes(a) -> int:
+    qs = list(a.quote or [])
+    if a.from_file:
+        qs += [ln.strip() for ln in Path(a.from_file).read_text(encoding="utf-8-sig").splitlines() if ln.strip()]
+    if not qs:
+        raise RWError("no quotes given: pass them as arguments or one per line with --from QFILE")
+    if any(not quote_norm(q).strip("\"' ") for q in qs):
+        raise RWError("an empty quote (nothing but spaces or quote marks) cannot be checked")
+    doc = load(a.file, a.member, a.via)
+    if doc.fmt == "zip":
+        raise RWError("this is a zip archive; pick a member with --member NAME")
+    secs = []   # (section no, title, joined normalised text, paragraph start offsets, normalised paragraphs)
+    for i, s in enumerate(doc.sections, 1):
+        nps = [quote_norm(p.text) for p in s.paras]
+        starts, pos = [], 0
+        for t in nps:
+            starts.append(pos)
+            pos += len(quote_key(t))
+        secs.append((i, s.title, "".join(quote_key(t) for t in nps), starts, nps))
+
+    def toks(t):
+        return set(re.findall(r"\w+", t))
+    out, missing = [], 0
+    for q in qs:
+        nq = quote_norm(q).strip("\"' ")
+        hit = None
+        for i, title, joined, starts, _ in secs:
+            k = joined.find(quote_key(nq))
+            if k >= 0:   # a quote may run across paragraphs (a page break); it is cited at its first one
+                hit = {"quote": q, "found": True, "section": i, "title": title, "para": bisect.bisect_right(starts, k)}
+                break
+        if not hit:
+            missing += 1
+            qt, best = toks(nq), (0.0, None)
+            for i, title, _, _, nps in secs:
+                for j, t in enumerate(nps):
+                    sc = len(qt & toks(t)) / len(qt) if qt else 0.0
+                    if sc > best[0]:
+                        best = (sc, (i, title, j + 1, doc.sections[i - 1].paras[j].text))
+            hit = {"quote": q, "found": False, "score": round(best[0], 2)}
+            if best[1]:
+                hit.update(section=best[1][0], title=best[1][1], para=best[1][2], closest=best[1][3][:300])
+        out.append(hit)
+    if a.json:
+        print(json.dumps({"quotes": out, "missing": missing}, ensure_ascii=False))
+    else:
+        for h in out:
+            short = h["quote"] if len(h["quote"]) <= 70 else h["quote"][:70] + "..."
+            if h["found"]:
+                print(f'FOUND s{h["section"]} "{h["title"]}" p{h["para"]}: {short}')
+            else:
+                print(f"MISSING: {short}")
+                if "closest" in h:
+                    print(f'  closest (overlap {h["score"]:.2f}) s{h["section"]} "{h["title"]}" p{h["para"]}: {h["closest"]}')
+        print(f"{len(out) - missing} found, {missing} missing")
+    return EXIT_MISSING if missing else 0
+
+
 def cmd_grep(a) -> int:
     if not os.path.isfile(a.file) and os.path.isfile(a.pattern):   # grep "champion list" FILE (Manning IR reader, 2026-11-03)
         raise RWError(f"no such file: {a.file}; the file goes first: grep FILE PATTERN")
@@ -6512,6 +6593,10 @@ def main(argv=None) -> int:
     p.add_argument("--strip-boilerplate", action="store_true", help="as for read; use it on both so paragraph numbers agree")
     p.add_argument("--skip-code", action="store_true", help="as for read: search prose only; use it on both so paragraph numbers agree")
     p.add_argument("--lang", choices=sorted(LANG_WORDS), help="as for read; use it on both so paragraph numbers agree")
+    p = sub.add_parser("quotes", help="check each quote appears in the text (after normalising quotes, dashes, hyphens, case)")
+    common(p)
+    p.add_argument("quote", nargs="*", help="quotes to check")
+    p.add_argument("--from", dest="from_file", metavar="QFILE", help="file with one quote per line")
     p = sub.add_parser("rank", help="sections (or paragraphs) ranked by BM25 for a few topic words: which to read first")
     common(p)
     p.add_argument("query", nargs="+", help="topic words; stop words and plural or -ing endings are folded")
@@ -6559,7 +6644,7 @@ def main(argv=None) -> int:
         a.section = ",".join(a.section)
     CACHE_OFF = getattr(a, "no_cache", False)
     try:
-        return {"info": cmd_info, "toc": cmd_toc, "outline": cmd_toc, "read": cmd_read, "grep": cmd_grep, "rank": cmd_rank, "image": cmd_image, "note": cmd_note, "terms": cmd_terms, "dump": cmd_dump,
+        return {"info": cmd_info, "toc": cmd_toc, "outline": cmd_toc, "read": cmd_read, "grep": cmd_grep, "quotes": cmd_quotes, "rank": cmd_rank, "image": cmd_image, "note": cmd_note, "terms": cmd_terms, "dump": cmd_dump,
                 "ocr": cmd_ocr, "page": cmd_page, "formats": cmd_formats}[a.cmd](a)
     except RWError as e:
         print(f"readwright: {e}", file=sys.stderr)

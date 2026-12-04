@@ -2,6 +2,10 @@
 
 Every change to [SKILL.md](SKILL.md) and its companions, newest first, each with the reason. Reasons cite findings in [RESEARCH.md](RESEARCH.md) (`R-`), lessons in [LEARNINGS.md](LEARNINGS.md) (`L-`), and test runs in [TESTS.md](TESTS.md) (`T-`). State in `evergreen.json`. Protocol: MAINTENANCE.md.
 
+### C-20261203-2 · 2026-12-03 · `rw.py quotes` verifies quotes before they are given (0.72.1)
+- `rw.py quotes FILE "q" ... [--from QFILE] [--json]` checks each quote is in the document after normalising (NFKC, straight quotes and dashes, hyphens inside words dropped so a line-break hyphen matches, whitespace collapsed, case folded); prints `FOUND s<N> "title" p<M>` or `MISSING` with the closest paragraph by word overlap; exit 3 if any is missing (1 stays for errors), an empty quote is refused. A hyphen between letters counts as a space and spaces are ignored in matching, so well-known, well known and a line-break extra-ordinary match; 20-30 stays apart from 2030. SKILL.md Step 6 tells the agent to run it before quoting. Reason: harvest item alla-kg-citations (knowledge_graph_rag_citations, adopt-partly): verifying cited text against the source catches paraphrases passed off as quotes. Written fresh. Held out: quotes from the existing DOCX and EPUB test fixtures, FOUND in the right section, an invented one MISSING.
+- files: scripts/rw.py, SKILL.md, tests/test_rw.py, version fields
+
 ### C-20261203-1 · 2026-12-03 · PaddleOCR engine for `rw.py ocr` (0.72.0)
 - `rw.py ocr` uses PaddleOCR (PP-OCRv5) first when `READWRIGHT_PADDLE_PYTHON` points at a Python with `paddleocr`; readwright still installs nothing. Reason: harvest item lo-paddleocr-vl (awesome-local-ai leftovers): on a held-out blurred 80 dpi page Windows OCR returned 38 words of noise for 260 words, PaddleOCR through rw.py 0.8% word errors. PaddleOCR-VL itself (the 0.9B vision model) was not needed for plain book pages.
 

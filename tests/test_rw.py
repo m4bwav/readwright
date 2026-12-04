@@ -3,6 +3,7 @@
 
 Every fixture is built here at test time from invented text; no real book or document is committed.
 """
+# harvestwright: alla-kg-citations https://github.com/Shubhamsaboo/awesome-llm-apps/tree/main/rag_tutorials/knowledge_graph_rag_citations adopt-partly - 2026-12-03
 import contextlib
 import io
 import json
@@ -3815,3 +3816,67 @@ class PaddleEngineTest(unittest.TestCase):
 
     def test_helper_script_compiles(self):
         compile(rw.PADDLE_OCR_PY, "paddle_ocr.py", "exec")
+
+
+class QuotesTest(Base):
+    def fixture(self):
+        p = self.f("quotes.md")
+        p.write_text("# Arrival\n\nThe keeper said, \u201cNobody leaves the island before the thaw.\u201d\n\n"
+                     "# Departure\n\nShe could not stop the extra-\nordinary tide that came at night; it wasn\u2019t her fault.\n",
+                     encoding="utf-8")
+        return p
+
+    def test_found_missing_exit_one(self):
+        p = self.fixture()
+        code, out, _ = cli("quotes", p, '"Nobody leaves the island before the thaw."',
+                           "the extraordinary tide that came at night; it wasn't her fault",
+                           "nobody may leave the island until spring")
+        self.assertEqual(code, 3)
+        lines = out.splitlines()
+        self.assertTrue(lines[0].startswith('FOUND s1 "Arrival" p2'), out)
+        self.assertTrue(lines[1].startswith('FOUND s2 "Departure" p2'), out)
+        self.assertTrue(lines[2].startswith("MISSING"), out)
+        self.assertIn('closest', lines[3])
+        self.assertIn('"Arrival"', lines[3])
+
+    def test_all_found_from_file_json(self):
+        p = self.fixture()
+        q = self.f("q.txt")
+        q.write_text("NOBODY LEAVES THE ISLAND\n", encoding="utf-8")
+        code, out, _ = cli("quotes", p, "--from", q, "--json")
+        self.assertEqual(code, 0)
+        d = json.loads(out)
+        self.assertEqual((d["missing"], d["quotes"][0]["section"]), (0, 1))
+
+    def test_held_out_docx_and_epub(self):
+        dx, ep = self.f("hq.docx"), self.f("hq.epub")
+        make_docx(dx)
+        make_epub(ep)
+        code, out, _ = cli("quotes", dx, "Spring tides reached the wall")
+        self.assertEqual(code, 0, out)
+        self.assertIn('"Tides"', out)
+        code, out, _ = cli("quotes", ep, "Brannoch found the ledger under the stairs.", "Brannoch burned the ledger")
+        self.assertEqual(code, 3)
+        self.assertIn('"Chapter Three"', out.splitlines()[0])
+        self.assertTrue(out.splitlines()[1].startswith("MISSING"))
+
+    def test_norm(self):
+        self.assertEqual(rw.quote_norm("A\u201cb\u201d c \u2014 d  co-\nop 20-30"), 'a"b" c - d co op 20-30')
+
+    def test_hyphen_and_space_match_both_ways_digits_do_not(self):
+        p = self.f("hy.md")
+        p.write_text("# One\n\nA well-known fact.\n\nA broad sweep of land.\n\nAges 20-30 only.\n", encoding="utf-8")
+        self.assertEqual(cli("quotes", p, "a well known fact", "a broad-sweep of land", "ages 20-30")[0], 0)
+        self.assertEqual(cli("quotes", p, "ages 2030")[0], 3)
+
+    def test_missing_is_3_and_error_is_1(self):
+        p = self.fixture()
+        self.assertEqual(cli("quotes", p, "never said anywhere")[0], 3)
+        self.assertEqual(cli("quotes", self.f("nope.md"), "x")[0], 1)
+
+    def test_empty_quote_refused(self):
+        p = self.fixture()
+        for q in ["", "  ", '""', "“”"]:
+            code, _, err = cli("quotes", p, q)
+            self.assertEqual(code, 1, q)
+            self.assertIn("empty quote", err)

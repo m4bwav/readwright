@@ -30,6 +30,7 @@ detected and reported, never removed. Macros and scripts are never run.
 Exit codes: 0 ok, 1 error, 2 refused (text larger than --max-chars and no selector), 3 quotes: a quote is MISSING.
 """
 # harvestwright: alla-kg-citations https://github.com/Shubhamsaboo/awesome-llm-apps/tree/main/rag_tutorials/knowledge_graph_rag_citations adopt-partly - 2026-12-03
+# harvestwright: alla-needle https://github.com/Shubhamsaboo/awesome-llm-apps/tree/main/advanced_llm_apps/needle adopt-partly - 2026-12-03
 from __future__ import annotations
 
 import argparse

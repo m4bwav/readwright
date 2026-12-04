@@ -2,7 +2,7 @@
 name: readwright
 description: "Read text out of ebooks and documents a section at a time instead of dumping the whole file into context: outline first, then only the chapters needed, then search. One command-line tool (standard-library Python) for EPUB, MOBI, AZW3, FB2, DOCX, ODT, RTF, PPTX, XLSX, HTML, EML, CSV, JSON, Markdown and zip archives of them, plus PDF and legacy DOC, XLS and PPT when poppler, calibre or LibreOffice is installed. Use whenever the user asks to read, quote, summarise, search or extract text from one of those files: 'read chapter 14 of this book', 'what does this document say about X', 'find every mention of Y in the novel', 'extract the text from this .docx', 'summarise this epub'. Also for a PDF when reading it by page ranges is awkward, and for 'refresh readwright' and 'is readwright stale'. Not for images, notebooks, PDFs the agent's own Read tool handles well, or writing and editing Office files."
 metadata:
-  version: "0.73.0"
+  version: "0.73.1"
 ---
 
 # readwright
@@ -55,7 +55,7 @@ Match the user's words to toc lines. "Chapter 14" usually means the line titled 
 
 `RW grep FILE "PATTERN" -C 1 --max 5` prints each matching paragraph with its section number and title, paragraph number and one paragraph of context on each side. Long paragraphs are trimmed around the match (`--width`). `--after N` (`-A N`) adds N paragraphs after each hit, shown up to `--width` with their line breaks: the code block or list that follows the sentence naming it (0.15.0). A pattern with no capital letter matches any case (`--case-sensitive` forces exact case, `-i` forces any case), and `-F` takes a plain string; `--count` gives matches per section, the quickest way to find where a character or term appears. Each hit line ends `| offset N`, the character offset `read --section S --offset N` starts at; `read --section S --at-para P` starts at a paragraph. Use them when toc notes one giant section (bookmarks that stop early); since 0.17.0 such a section is first cut at the chapters a printed contents page or a "Chapter N, Title" list names, so the note shows only when that fails. Exit code 1 means no match. Search before reading when the user asks where or whether something is mentioned.
 
-`RW rank FILE topic words` (0.24.0) ranks sections by BM25 for a few topic words and prints score, words and the terms each holds: which section to read first, where grep prints hits in book order. Stop words and plural, -ed and -ing endings are folded, so `shingles` finds `shingling`; a word not in the book is named. `--paras` ranks paragraphs (heading lines often win: read from there), `--top N`, `--section`, `--k1` and `--b` as in BM25. Rank first on a long book, then grep inside the top sections. `--sentences` (0.73.0) ranks paragraphs and prints each one's best-scoring sentence exactly as printed between `>>` `<<`, with `--context N` sentences either side (default 1): the passage that answers, quotable as is.
+`RW rank FILE topic words` (0.24.0) ranks sections by BM25 for a few topic words and prints score, words and the terms each holds: which section to read first, where grep prints hits in book order. Stop words and plural, -ed and -ing endings are folded, so `shingles` finds `shingling`; a word not in the book is named. `--paras` ranks paragraphs (heading lines often win: read from there), `--top N`, `--section`, `--k1` and `--b` as in BM25. Rank first on a long book, then grep inside the top sections. `--sentences` (0.73.1) ranks paragraphs and prints each one's best-scoring sentence exactly as printed between `>>` `<<`, with `--context N` sentences either side (default 1): the passage that answers, quotable as is.
 
 ## Step 5: whole book to a scratch file
 
@@ -63,7 +63,7 @@ For work that needs many passes over a long book (every scene with a character, 
 
 ## Step 6: answer
 
-Quote briefly. For a copyrighted book, summarise and quote a sentence or two at a time, never whole pages or chapters, even when the user owns the copy. Cite where each point came from (section number and title) so the user can check it. Before giving quotes, run `RW quotes FILE "quote" ...` (or `--from QFILE`, one per line); it exits 3 when a quote is MISSING (1 is an error such as no such file); fix or drop any MISSING, since the closest paragraph it prints is usually the real wording. When a conversion note was printed (calibre, LibreOffice, pdftotext), mention that the text came through a converter if the wording matters.
+Quote briefly. For a copyrighted book, summarise and quote a sentence or two at a time, never whole pages or chapters, even when the user owns the copy. Cite where each point came from (section number and title) so the user can check it. Before giving quotes, run `RW quotes FILE "quote" ...` (or `--from QFILE`, one per line); it exits 3 when a quote is MISSING (1 is an error such as no such file); fix or drop any MISSING, since the closest paragraph it prints is usually the real wording; dropping a quote is not enough, so remove or re-support the claim it backed, or say the book does not state it. When a conversion note was printed (calibre, LibreOffice, pdftotext), mention that the text came through a converter if the wording matters.
 
 ## Distilling a book
 

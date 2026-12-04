@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Tests for skills/readwright/scripts/rw.py. Standard library only: python tests/test_rw.py
+# harvestwright: alla-needle https://github.com/Shubhamsaboo/awesome-llm-apps/tree/main/advanced_llm_apps/needle adopt-partly - 2026-12-03
 
 Every fixture is built here at test time from invented text; no real book or document is committed.
 """

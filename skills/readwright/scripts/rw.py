@@ -15,7 +15,7 @@ Commands
                                     [--with-next]
   grep  FILE PATTERN [-C N] [-A N] [-i] [-F] [--max N] [--width N] [--count]
   dump  FILE --out FILE [--format txt|md]
-  quotes FILE "q" ["q" ...] [--from QFILE] [--json]  check each quote is in the text; exit 1 if any is MISSING
+  quotes FILE "q" ["q" ...] [--from QFILE] [--json]  check each quote is in the text; exit 3 if any is MISSING
   formats                           supported formats and which external tools are present
 
 Common options: --member NAME (a file inside a zip), --via pandoc|markitdown,
@@ -27,7 +27,7 @@ mutool), MOBI/AZW/AZW3/PRC/PDB/LIT/DJVU/CHM (calibre ebook-convert), DOC/XLS/PPT
 (LibreOffice soffice, or antiword for DOC). Nothing is ever installed. DRM is
 detected and reported, never removed. Macros and scripts are never run.
 
-Exit codes: 0 ok, 1 error, 2 refused (text larger than --max-chars and no selector).
+Exit codes: 0 ok, 1 error, 2 refused (text larger than --max-chars and no selector), 3 quotes: a quote is MISSING.
 """
 # harvestwright: alla-kg-citations https://github.com/Shubhamsaboo/awesome-llm-apps/tree/main/rag_tutorials/knowledge_graph_rag_citations adopt-partly - 2026-12-03
 from __future__ import annotations
@@ -70,7 +70,7 @@ CHUNK_WORDS = 3_000                                     # unstructured text is s
 DEFAULT_MAX_CHARS = 25_000    # under Claude Code's 30,000-character inline limit for command output (T-20260929-4)
 SHORT_WORDS = 300                                       # a section this short is probably a chapter's title page
 
-EXIT_OK, EXIT_ERR, EXIT_REFUSED = 0, 1, 2
+EXIT_OK, EXIT_ERR, EXIT_REFUSED, EXIT_MISSING = 0, 1, 2, 3
 
 
 class RWError(Exception):
@@ -6270,11 +6270,16 @@ QUOTE_MAP = str.maketrans({"\u2018": "'", "\u2019": "'", "\u201a": "'", "\u201b"
 
 
 def quote_norm(t: str) -> str:
-    """Text as compared by `quotes`: NFKC, straight quotes and dashes, hyphens inside words dropped,
-    whitespace collapsed, case folded."""
+    """Text as compared by `quotes`: NFKC, straight quotes and dashes, a hyphen between letters made a
+    space (a hyphen between digits, as in 20-30, stays), whitespace collapsed, case folded."""
     t = unicodedata.normalize("NFKC", t).translate(QUOTE_MAP)
-    t = re.sub(r"(\w)-\s*(\w)", r"\1\2", t)   # loaders keep a line-break hyphen as "extra-ordinary", so word hyphens go
+    t = re.sub(r"(?<=[^\W\d_])-\s*(?=[^\W\d_])", " ", t)
     return re.sub(r"\s+", " ", t).strip().casefold()
+
+
+def quote_key(t: str) -> str:
+    """quote_norm without spaces, so well-known, well known and a line-break extra-ordinary all match."""
+    return t.replace(" ", "")
 
 
 def cmd_quotes(a) -> int:
@@ -6283,6 +6288,8 @@ def cmd_quotes(a) -> int:
         qs += [ln.strip() for ln in Path(a.from_file).read_text(encoding="utf-8-sig").splitlines() if ln.strip()]
     if not qs:
         raise RWError("no quotes given: pass them as arguments or one per line with --from QFILE")
+    if any(not quote_norm(q).strip("\"' ") for q in qs):
+        raise RWError("an empty quote (nothing but spaces or quote marks) cannot be checked")
     doc = load(a.file, a.member, a.via)
     if doc.fmt == "zip":
         raise RWError("this is a zip archive; pick a member with --member NAME")
@@ -6292,8 +6299,8 @@ def cmd_quotes(a) -> int:
         starts, pos = [], 0
         for t in nps:
             starts.append(pos)
-            pos += len(t) + 1
-        secs.append((i, s.title, " ".join(nps), starts, nps))
+            pos += len(quote_key(t))
+        secs.append((i, s.title, "".join(quote_key(t) for t in nps), starts, nps))
 
     def toks(t):
         return set(re.findall(r"\w+", t))
@@ -6302,7 +6309,7 @@ def cmd_quotes(a) -> int:
         nq = quote_norm(q).strip("\"' ")
         hit = None
         for i, title, joined, starts, _ in secs:
-            k = joined.find(nq) if nq else -1
+            k = joined.find(quote_key(nq))
             if k >= 0:   # a quote may run across paragraphs (a page break); it is cited at its first one
                 hit = {"quote": q, "found": True, "section": i, "title": title, "para": bisect.bisect_right(starts, k)}
                 break
@@ -6330,7 +6337,7 @@ def cmd_quotes(a) -> int:
                 if "closest" in h:
                     print(f'  closest (overlap {h["score"]:.2f}) s{h["section"]} "{h["title"]}" p{h["para"]}: {h["closest"]}')
         print(f"{len(out) - missing} found, {missing} missing")
-    return 1 if missing else 0
+    return EXIT_MISSING if missing else 0
 
 
 def cmd_grep(a) -> int:

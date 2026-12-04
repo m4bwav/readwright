@@ -3831,7 +3831,7 @@ class QuotesTest(Base):
         code, out, _ = cli("quotes", p, '"Nobody leaves the island before the thaw."',
                            "the extraordinary tide that came at night; it wasn't her fault",
                            "nobody may leave the island until spring")
-        self.assertEqual(code, 1)
+        self.assertEqual(code, 3)
         lines = out.splitlines()
         self.assertTrue(lines[0].startswith('FOUND s1 "Arrival" p2'), out)
         self.assertTrue(lines[1].startswith('FOUND s2 "Departure" p2'), out)
@@ -3856,9 +3856,27 @@ class QuotesTest(Base):
         self.assertEqual(code, 0, out)
         self.assertIn('"Tides"', out)
         code, out, _ = cli("quotes", ep, "Brannoch found the ledger under the stairs.", "Brannoch burned the ledger")
-        self.assertEqual(code, 1)
+        self.assertEqual(code, 3)
         self.assertIn('"Chapter Three"', out.splitlines()[0])
         self.assertTrue(out.splitlines()[1].startswith("MISSING"))
 
     def test_norm(self):
-        self.assertEqual(rw.quote_norm("A\u201cb\u201d c \u2014 d  co-\nop"), 'a"b" c - d coop')
+        self.assertEqual(rw.quote_norm("A\u201cb\u201d c \u2014 d  co-\nop 20-30"), 'a"b" c - d co op 20-30')
+
+    def test_hyphen_and_space_match_both_ways_digits_do_not(self):
+        p = self.f("hy.md")
+        p.write_text("# One\n\nA well-known fact.\n\nA broad sweep of land.\n\nAges 20-30 only.\n", encoding="utf-8")
+        self.assertEqual(cli("quotes", p, "a well known fact", "a broad-sweep of land", "ages 20-30")[0], 0)
+        self.assertEqual(cli("quotes", p, "ages 2030")[0], 3)
+
+    def test_missing_is_3_and_error_is_1(self):
+        p = self.fixture()
+        self.assertEqual(cli("quotes", p, "never said anywhere")[0], 3)
+        self.assertEqual(cli("quotes", self.f("nope.md"), "x")[0], 1)
+
+    def test_empty_quote_refused(self):
+        p = self.fixture()
+        for q in ["", "  ", '""', "“”"]:
+            code, _, err = cli("quotes", p, q)
+            self.assertEqual(code, 1, q)
+            self.assertIn("empty quote", err)

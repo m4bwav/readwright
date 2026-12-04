@@ -3797,3 +3797,21 @@ class LiteralHashHeadTest(unittest.TestCase):
                  for i in range(0, 40, 7)]
         pages = [p for q in heads for p in [q] + [nl.join([f"plain page {j}", "nothing"]) for j in range(5)]]
         self.assertIsInstance(rw.running_head_keys(pages), set)
+
+
+class PaddleEngineTest(unittest.TestCase):
+    def test_paddle_first_when_python_named_and_not_hidden(self):
+        with tempfile.NamedTemporaryFile(suffix=".exe", delete=False) as f:
+            fake = f.name
+        try:
+            with unittest.mock.patch.dict(os.environ, {"READWRIGHT_PADDLE_PYTHON": fake, "RW_HIDE_TOOLS": ""}):
+                self.assertEqual(rw.ocr_engine(), "paddle")
+            with unittest.mock.patch.dict(os.environ, {"READWRIGHT_PADDLE_PYTHON": fake, "RW_HIDE_TOOLS": "paddle"}):
+                self.assertNotEqual(rw.ocr_engine(), "paddle")
+            with unittest.mock.patch.dict(os.environ, {"READWRIGHT_PADDLE_PYTHON": fake + ".missing"}):
+                self.assertNotEqual(rw.ocr_engine(), "paddle")
+        finally:
+            os.unlink(fake)
+
+    def test_helper_script_compiles(self):
+        compile(rw.PADDLE_OCR_PY, "paddle_ocr.py", "exec")

@@ -2,6 +2,10 @@
 
 Every change to [SKILL.md](SKILL.md) and its companions, newest first, each with the reason. Reasons cite findings in [RESEARCH.md](RESEARCH.md) (`R-`), lessons in [LEARNINGS.md](LEARNINGS.md) (`L-`), and test runs in [TESTS.md](TESTS.md) (`T-`). State in `evergreen.json`. Protocol: MAINTENANCE.md.
 
+### C-20261203-4 · 2026-12-03 · A MISSING quote takes its claim with it (0.73.1)
+- SKILL.md quoting step: dropping a MISSING quote is not enough; remove or re-support the claim it backed, or say the book does not state it. RESEARCH.md open question on `.srt`/`.vtt` cue times. Reason: harvest items alla-typed-rag (agentic_typed_rag_pydanticai, note: that source refuses the whole answer when a cited quote fails) and alla-mm-rag (multimodal_agentic_rag, note: no timestamp citations there; subtitle cue times are the one gap). Prose only, no script.
+- files: SKILL.md, RESEARCH.md, version fields
+
 ### C-20261203-3 · 2026-12-03 · `rw.py rank --sentences` shows the best existing sentence (0.73.0)
 - `rw.py rank FILE words --sentences [--context N]` ranks paragraphs by BM25 as `--paras` does, then picks each paragraph's highest-scoring sentence and prints it as printed between `>>` `<<` with N sentences either side (JSON: sentence, before, after, sentence_no). Reason: harvest item alla-needle (awesome-llm-apps Needle, adopt-partly): return the strongest existing sentence with its context, never generated text; the model-based meaning search was left out (stdlib, no keys). `--paras` cuts at 300 characters, so a matching sentence later in a long paragraph was hidden: on 6 auto-built cases from references/formats.md the top result showed the target sentence 0/6 times before, 5/6 after; held out (another plugin's method notes) 0/4 before, 3/4 after. Written fresh.
 - files: scripts/rw.py, SKILL.md, tests/test_rw.py (also moved the mid-file `__main__` block to the end), version fields

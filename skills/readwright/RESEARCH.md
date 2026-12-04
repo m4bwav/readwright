@@ -16,6 +16,9 @@ Topic: Reading text from ebook and document formats for AI agents: EPUB (W3C spe
 
 ## Open questions
 
+- 2026-12-03 (harvest alla-mm-rag, awesome-llm-apps multimodal_agentic_rag, Apache-2.0): should `rw.py read` and `rw.py quotes` read cue times in `.srt`/`.vtt` subtitle files and give `hh:mm:ss` locations? Today a quote from a local transcript is placed by paragraph only; fetchwright already links YouTube transcript paragraphs by `&t=`. Build it when someone brings a local transcript.
+- 2026-12-03 (harvest alla-typed-rag, awesome-llm-apps agentic_typed_rag_pydanticai, Apache-2.0): that source turns a whole answer into a refusal when any cited quote is not found verbatim. Adopted as one SKILL.md rule: a MISSING quote means the claim it backed is removed, re-supported, or stated as not in the book.
+
 - `mutool show FILE outline` output on MuPDF 1.24 to 1.28 (1.28.5 is current): checked on 1.23.0 and 1.23.10 only (L-005).
 - Whether pdftotext's new `-remove-hyphens` (poppler 26.05) should be used by default for PDFs of prose; the winget poppler (25.07) does not have it yet.
 - What a DRM-protected KFX looks like on disk: the `DRMION` check has only been read in source code, never matched on a file.

@@ -2,6 +2,9 @@
 
 Every change to [SKILL.md](SKILL.md) and its companions, newest first, each with the reason. Reasons cite findings in [RESEARCH.md](RESEARCH.md) (`R-`), lessons in [LEARNINGS.md](LEARNINGS.md) (`L-`), and test runs in [TESTS.md](TESTS.md) (`T-`). State in `evergreen.json`. Protocol: MAINTENANCE.md.
 
+### C-20261203-1 · 2026-12-03 · PaddleOCR engine for `rw.py ocr` (0.72.0)
+- `rw.py ocr` uses PaddleOCR (PP-OCRv5) first when `READWRIGHT_PADDLE_PYTHON` points at a Python with `paddleocr`; readwright still installs nothing. Reason: harvest item lo-paddleocr-vl (awesome-local-ai leftovers): on a held-out blurred 80 dpi page Windows OCR returned 38 words of noise for 260 words, PaddleOCR through rw.py 0.8% word errors. PaddleOCR-VL itself (the 0.9B vision model) was not needed for plain book pages.
+
 ### C-20261129-1 · 2026-11-29 · directory edition for the plugin directory (0.71.3)
 - because: the plugin directory refused readwright: for a non-Verified organization it accepts only Markdown, text, JSON, YAML and raster images, so `rw.py` and its launchers were refused. `dev/build_directory.py` writes `directory/` (skill text, references, evergreen companions, manifest with a description saying the CLI is in the GitHub repository, icon, LICENSE, README with a note) and fails over 512 files or a file over 250 KB. 15 files; `claude plugin validate directory` passes. The skill cannot read a file without `rw.py`, so the directory copy points users to the full repository.
 - files: dev/build_directory.py, directory/, version fields

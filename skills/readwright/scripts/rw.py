@@ -55,7 +55,7 @@ from pathlib import Path
 from urllib.parse import unquote, urldefrag
 import xml.etree.ElementTree as ET
 
-VERSION = "0.71.3"
+VERSION = "0.72.0"
 BIG_SECTION_CHARS = 200_000
 
 MB = 1024 * 1024
@@ -4374,7 +4374,7 @@ def scan_note(doc: Doc, path: str) -> None:
     routes = [f"read the copy beside it: {', '.join(sibs)}{djvu}"] if sibs else []
     eng = ocr_engine() if doc.fmt == "pdf" or epub_page_images(path) else None
     if eng:
-        how = "the OCR built into Windows" if eng == "windows" else "tesseract"
+        how = {"paddle": "PaddleOCR", "windows": "the OCR built into Windows"}.get(eng, "tesseract")
         routes.append(f"OCR it once with `rw.py ocr \"{p.name}\"` ({how}; then info, toc, read and grep use the text)")
     elif find_tool("ocrmypdf"):
         routes.append("add a text layer with `ocrmypdf --skip-text IN OUT` (installed)")
@@ -4439,9 +4439,38 @@ def ocr_cache(path: str) -> Path:
     return ocr_dir() / f"{key}.txt"
 
 
+PADDLE_OCR_PY = r"""
+import sys, os
+os.environ.setdefault("PADDLE_PDX_DISABLE_MODEL_SOURCE_CHECK", "True")
+from pathlib import Path
+from paddleocr import PaddleOCR
+ocr = PaddleOCR(use_doc_orientation_classify=False, use_doc_unwarping=False, use_textline_orientation=False)
+for q in sorted(Path(sys.argv[1]).glob("p*.png")):
+    r = ocr.predict(str(q))[0]
+    out, last = [], None
+    for t, b in zip(r["rec_texts"], r["rec_boxes"]):
+        top, bot = float(b[1]), float(b[3])
+        if last is not None and top - last[1] > 0.9 * (last[1] - last[0]):
+            out.append("")
+        out.append(t)
+        last = (top, bot)
+    q.with_suffix(".txt").write_text(chr(10).join(out), encoding="utf-8")
+"""
+
+
+def paddle_python() -> str | None:
+    """A Python with paddleocr installed, named by READWRIGHT_PADDLE_PYTHON (readwright never installs it)."""
+    py = os.environ.get("READWRIGHT_PADDLE_PYTHON", "").strip()
+    return py if py and Path(py).is_file() else None
+
+
 def ocr_engine() -> str | None:
-    """`windows` (the OCR built into Windows 10 and 11, through Windows PowerShell 5.1), `tesseract`, or None."""
+    """`paddle` (PP-OCRv5 through READWRIGHT_PADDLE_PYTHON), `windows` (the OCR built into Windows 10 and 11,
+    through Windows PowerShell 5.1), `tesseract`, or None. Paddle comes first: on a blurred 80 dpi page it read
+    260 of 260 words where Windows OCR returned 38 words of noise (2026-12-03, harvest item lo-paddleocr-vl)."""
     hide = {t.strip() for t in os.environ.get("RW_HIDE_TOOLS", "").split(",") if t.strip()}
+    if "paddle" not in hide and paddle_python():
+        return "paddle"
     if os.name == "nt" and "windows-ocr" not in hide and find_tool("powershell"):
         return "windows"
     if "tesseract" not in hide and find_tool("tesseract"):
@@ -4474,7 +4503,14 @@ def ocr_pages(path: str, first: int, last: int, dpi: int, engine: str, images: l
             m = re.match(r"p-?0*(\d+)$", q.stem)
             if m:
                 imgs[int(m.group(1))] = q
-        if engine == "windows":
+        if engine == "paddle":
+            hp = os.path.join(td, "paddle_ocr.py")
+            with open(hp, "w", encoding="utf-8") as f:
+                f.write(PADDLE_OCR_PY)
+            r = run([paddle_python(), hp, td], timeout=300 + 60 * len(imgs))
+            if r.returncode != 0:
+                raise RWError("PaddleOCR failed: " + tool_error(r))
+        elif engine == "windows":
             ps = os.path.join(td, "ocr.ps1")
             with open(ps, "w", encoding="utf-8-sig") as f:
                 f.write(WIN_OCR_PS)

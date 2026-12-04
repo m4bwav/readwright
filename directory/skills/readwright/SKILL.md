@@ -2,7 +2,7 @@
 name: readwright
 description: "Read text out of ebooks and documents a section at a time instead of dumping the whole file into context: outline first, then only the chapters needed, then search. One command-line tool (standard-library Python) for EPUB, MOBI, AZW3, FB2, DOCX, ODT, RTF, PPTX, XLSX, HTML, EML, CSV, JSON, Markdown and zip archives of them, plus PDF and legacy DOC, XLS and PPT when poppler, calibre or LibreOffice is installed. Use whenever the user asks to read, quote, summarise, search or extract text from one of those files: 'read chapter 14 of this book', 'what does this document say about X', 'find every mention of Y in the novel', 'extract the text from this .docx', 'summarise this epub'. Also for a PDF when reading it by page ranges is awkward, and for 'refresh readwright' and 'is readwright stale'. Not for images, notebooks, PDFs the agent's own Read tool handles well, or writing and editing Office files."
 metadata:
-  version: "0.71.2"
+  version: "0.72.0"
 ---
 
 # readwright
@@ -23,7 +23,7 @@ Run `RW info FILE`. It prints the detected format (from the file's bytes, not it
 
 If info reports DRM, say so plainly and stop. readwright never removes DRM, and neither should you: suggest the store's own reader or a DRM-free copy from the seller. If it names a missing tool (pdftotext, calibre's ebook-convert, LibreOffice), pass on the install line it prints. Never install anything without the user's yes. For a PDF, the agent's own Read tool with page ranges is often the better route.
 
-If info prints `note: no text layer`, the book is page images (a scan) and readwright has nothing to read. Take the routes the note names, in its order. First, a copy of the same book in another format beside it; a DjVu copy often carries OCR text. Then, for a PDF, `RW ocr FILE`: it renders the pages and runs the OCR built into Windows 10 and 11 (or tesseract where installed), about a second a page, saving after every 25 pages, and keeps the text in `~/.readwright/ocr/` so `info`, `toc`, `read` and `grep` on the same file use it from then on (`--pages N-M` for a few pages, `--force` to redo). Run a whole book in the background. OCR misreads some letters and has no headings, so sections are pages; check a quote against a page image. Last, a few pages rendered with `RW page FILE 1-5` (60 dpi, `--dpi`, `--out-dir`) and viewed with your own image reader. Ask before installing an OCR tool.
+If info prints `note: no text layer`, the book is page images (a scan) and readwright has nothing to read. Take the routes the note names, in its order. First, a copy of the same book in another format beside it; a DjVu copy often carries OCR text. Then, for a PDF, `RW ocr FILE`: it renders the pages and runs PaddleOCR when `READWRIGHT_PADDLE_PYTHON` names a Python with `paddleocr` (far better on blurred or low-resolution scans: 0.8% word errors where Windows OCR gave noise), else the OCR built into Windows 10 and 11 (or tesseract where installed), about a second a page, saving after every 25 pages, and keeps the text in `~/.readwright/ocr/` so `info`, `toc`, `read` and `grep` on the same file use it from then on (`--pages N-M` for a few pages, `--force` to redo). Run a whole book in the background. OCR misreads some letters and has no headings, so sections are pages; check a quote against a page image. Last, a few pages rendered with `RW page FILE 1-5` (60 dpi, `--dpi`, `--out-dir`) and viewed with your own image reader. Ask before installing an OCR tool.
 
 ## Step 2: outline
 

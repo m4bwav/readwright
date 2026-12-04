@@ -919,6 +919,20 @@ class TestFormats(Base):
         self.assertEqual(code, 1)
         self.assertIn("not in the book: zebra", out)
 
+    def test_rank_sentences_quotes_the_best_existing_sentence_with_context(self):
+        p = self.f("needle.md")
+        filler = "Gardens need patience and light. " * 20
+        p.write_text("# Soil\n\n" + filler + "Compost feeds the worms. The refund window closes after thirty days. "
+                     "Late claims get store credit only. Seeds sprout in spring.\n\n# Other\n\nNothing here.\n", encoding="utf-8")
+        code, out, _ = cli("rank", p, "refund", "window", "--sentences")
+        self.assertEqual(code, 0)
+        self.assertIn("Compost feeds the worms. >>The refund window closes after thirty days.<< Late claims get store credit only.", out)
+        code, out, _ = cli("rank", p, "refund", "--sentences", "--context", "0", "--json")
+        r = json.loads(out)["results"][0]
+        self.assertEqual((r["sentence"], r["before"], r["after"]), ("The refund window closes after thirty days.", "", ""))
+        self.assertIn(r["sentence"], p.read_text(encoding="utf-8"))
+        self.assertEqual(rw.split_sentences('He said "Go." Then 3 left! ok? Fine'), ['He said "Go."', "Then 3 left! ok?", "Fine"])
+
     def test_rank_body_leaves_out_notes_and_bibliography(self):
         p = self.f("hist.md")
         p.write_text("# Prices\n\n" + "Inflation rose with wages. " * 40 + "\n\n# NOTES\n\nInflation inflation inflation.\n\n"
@@ -3738,10 +3752,6 @@ class SymbolFontAndGluedHeadTests(unittest.TestCase):
         self.assertIn("chapter # addi tive rhythms #", rw.running_head_keys(pages, ["Chapter 14 Additive Rhythms"]))
 
 
-if __name__ == "__main__":
-    unittest.main(verbosity=1)
-
-
 class TestShortSectionHeads(unittest.TestCase):
     """Pezze and Young: a short section's running head shows on one or two pages only, so no repeat count proves it;
     the page's own folio does. Glued to the first words it must go too."""
@@ -3880,3 +3890,7 @@ class QuotesTest(Base):
             code, _, err = cli("quotes", p, q)
             self.assertEqual(code, 1, q)
             self.assertIn("empty quote", err)
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=1)

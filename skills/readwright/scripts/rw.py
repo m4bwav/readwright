@@ -59,7 +59,7 @@ from pathlib import Path
 from urllib.parse import unquote, urldefrag
 import xml.etree.ElementTree as ET
 
-VERSION = "0.72.1"
+VERSION = "0.73.0"
 BIG_SECTION_CHARS = 200_000
 
 MB = 1024 * 1024
@@ -6146,6 +6146,24 @@ def rank_terms(text: str) -> list:
     return out
 
 
+SENT_SPLIT = re.compile(r"""(?:(?<=[.?!])|(?<=[.?!]["'\u201d\u2019)\]]))\s+(?=["'\u201c\u2018(\[]?[A-Z0-9])""")
+
+
+def split_sentences(text: str) -> list:
+    """A paragraph cut into sentences at . ? or ! followed by space and a capital or digit (Mr. Smith splits; fine for ranking)."""
+    return [t.strip() for t in SENT_SPLIT.split(" ".join(text.split())) if t.strip()]
+
+
+def best_sentence(text: str, query: list, k1: float, b: float, ctx: int) -> dict:
+    """The paragraph's sentence that scores highest for the query, quoted as printed, with ctx sentences either side.
+    harvestwright: alla-needle https://github.com/Shubhamsaboo/awesome-llm-apps/tree/main/advanced_llm_apps/needle tier - 2026-12-03"""
+    sents = split_sentences(text) or [text]
+    sc = bm25([rank_terms(t) for t in sents], query, k1, b)
+    k = max(range(len(sents)), key=lambda i: (sc[i], -i))
+    return {"sentence": sents[k], "before": " ".join(sents[max(0, k - ctx):k]), "after": " ".join(sents[k + 1:k + 1 + ctx]),
+            "sentence_no": k + 1}
+
+
 def bm25(docs: list, query: list, k1: float = 1.2, b: float = 0.75) -> list:
     """Okapi BM25 score of each term list in docs for the query terms (Manning et al. 2008, sec. 11.4.3)."""
     import math
@@ -6195,7 +6213,7 @@ def cmd_rank(a) -> int:
     units = []   # (section, paragraph index or None, terms)
     for i in idx:
         s = doc.sections[i - 1]
-        if a.paras:
+        if a.paras or a.sentences:
             units += [(i, j, rank_terms(p.text)) for j, p in enumerate(s.paras)]
         else:
             units.append((i, None, rank_terms(" ".join(p.text for p in s.paras))))
@@ -6210,7 +6228,9 @@ def cmd_rank(a) -> int:
         c = collections.Counter(terms)
         r = {"section": i, "title": s.title, "para": None if j is None else j + 1, "score": round(scores[k], 2),
              "words": s.words() if j is None else len(s.paras[j].text.split()), "terms": {t: c[t] for t in uq if c.get(t)}}
-        if j is not None:
+        if a.sentences:
+            r.update(best_sentence(s.paras[j].text, query, a.k1, a.b, a.context))
+        elif j is not None:
             r["text"] = s.paras[j].text[: a.width]
         rows.append(r)
     if a.json:
@@ -6222,9 +6242,12 @@ def cmd_rank(a) -> int:
         print(f"{r['score']:>7}  {where}  ({r['words']:,} w; {terms})")
         if "text" in r:
             print("         " + " ".join(r["text"].split()) + (" ..." if len(r["text"]) >= a.width else ""))
+        if "sentence" in r:
+            print("         " + " ".join(x for x in (r["before"], ">>" + r["sentence"] + "<<", r["after"]) if x))
     print(f"[query terms: {' '.join(uq)}" + (f"; not in the book: {' '.join(missing)}" if missing else "")
           + f"; showed {len(rows)} of {len(hit)} with a hit"
-          + ("; read the top one with read --section N, or add --paras for paragraphs" if rows and not a.paras else "") + "]")
+          + ("; read the top one with read --section N, or add --paras for paragraphs, --sentences for the best sentence"
+             if rows and not (a.paras or a.sentences) else "") + "]")
     return 0 if rows else 1
 
 
@@ -6601,6 +6624,8 @@ def main(argv=None) -> int:
     common(p)
     p.add_argument("query", nargs="+", help="topic words; stop words and plural or -ing endings are folded")
     p.add_argument("--paras", action="store_true", help="rank paragraphs instead of sections")
+    p.add_argument("--sentences", action="store_true", help="rank paragraphs and show each one's best-scoring sentence as printed, between >> <<, with --context sentences either side")
+    p.add_argument("--context", type=int, default=1, help="sentences shown either side with --sentences (default 1)")
     p.add_argument("--body", action="store_true", help="leave out everything from a NOTES, BIBLIOGRAPHY or INDEX section on")
     p.add_argument("--top", "--limit", dest="top", type=int, default=10, help="results shown (default 10)")
     p.add_argument("--width", type=int, default=300, help="characters of each paragraph shown with --paras")

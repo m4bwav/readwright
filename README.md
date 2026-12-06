@@ -8,9 +8,9 @@ A novel runs to 150,000 to 300,000 tokens. Converters that turn a book into text
 
 ## What it reads
 
-With nothing but Python 3.10 or newer: EPUB 2 and 3, FB2, DOCX, ODT, ODS, ODP, PPTX, XLSX, HTML and XHTML, plain text, Markdown, reStructuredText, RTF, CSV, TSV, JSON, EML, and zip archives of any of these.
+With nothing but [Python 3.10 or newer](https://github.com/m4bwav/readwright/wiki/Install-Python): EPUB 2 and 3, FB2, DOCX, ODT, ODS, ODP, PPTX, XLSX, HTML and XHTML, plain text, Markdown, reStructuredText, RTF, CSV, TSV, JSON, EML, and zip archives of any of these.
 
-With an external tool, when it is installed (readwright never installs anything):
+With an external tool, when it is installed (readwright never installs anything; see [Optional tools](https://github.com/m4bwav/readwright/wiki/Optional-Tools)):
 
 - PDF: `pdftotext` from poppler, or `mutool` from MuPDF. With mutool the sections follow the PDF's own outline. Agents whose Read tool takes PDF page ranges can often skip this.
 - MOBI, AZW, AZW3, PRC, PDB, LIT, DjVu, CHM and other ebook formats: calibre's `ebook-convert`. KFX also needs the third-party KFX Input plugin for calibre.
@@ -66,6 +66,8 @@ The saving is against printing the book (25 times less) and against reading raw 
 [skills/readwright/SKILL.md](skills/readwright/SKILL.md) tells the agent when to use the tool and in what order: size the file up, read the outline, read only the needed sections, search for names, dump long books to a scratch file, and quote briefly. It triggers on requests to read, quote, summarise, search or extract text from those formats ("read chapter 14 of this book", "what does this document say about"). It stays out of images, notebooks, PDFs the agent reads well already, and writing Office files.
 
 ## Install
+
+New to this? Start with [Getting started](https://github.com/m4bwav/readwright/wiki/Getting-Started): it walks through installing Python and the plugin, step by step per OS.
 
 Claude Code, from a clone:
 

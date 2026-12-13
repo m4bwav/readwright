@@ -60,7 +60,7 @@ from pathlib import Path
 from urllib.parse import unquote, urldefrag
 import xml.etree.ElementTree as ET
 
-VERSION = "0.73.1"
+VERSION = "0.74.0"
 BIG_SECTION_CHARS = 200_000
 
 MB = 1024 * 1024
@@ -255,6 +255,8 @@ def tool_dirs(name: str) -> list:
         dirs += [env_dir("LOCALAPPDATA", "Pandoc")] + [os.path.join(p, "Pandoc") for p in pf]
     elif name == "mutool":
         dirs += [os.path.join(p, "MuPDF") for p in pf]
+    elif name == "tesseract":   # the UB Mannheim installer (winget UB-Mannheim.TesseractOCR) does not touch PATH
+        dirs += [os.path.join(p, "Tesseract-OCR") for p in pf] + [env_dir("LOCALAPPDATA", "Programs", "Tesseract-OCR")]
     elif name == "markitdown":   # pip --user and virtual environments put scripts beside the interpreter, off PATH
         import sysconfig
         for scheme in (f"{os.name}_user", "osx_framework_user", None):
@@ -4362,12 +4364,39 @@ SCAN_WORDS_PER_PAGE = 10   # 82 real PDFs and EPUBs: the 6 scans had 0 words a p
 SIBLING_EXTS = (".djvu", ".epub", ".pdf", ".mobi", ".azw3", ".fb2", ".docx", ".txt", ".html")
 
 
+PRINT_FURNITURE = re.compile(r"^(\d+\s+of\s+\d+|(EXPAND\s+)?\d{1,2}/\d{1,2}/\d{2,4},?\s+\d{1,2}:\d{2}(\s*[AP]M)?)$", re.I)
+
+
+def body_words(sections: list) -> int:
+    """Words a page's own text holds. A web page printed to PDF from a browser keeps a header and footer on every
+    page (the tab title, the address, "3 of 9", the date) even when the body is a picture, so those are not
+    counted: a line of 15 words or fewer found, digits aside, on half the pages or more of a 3+ page file; one that is only a page count or a
+    date-time; and words that are web addresses (Municode pages printed from Chrome read as text without this,
+    2026-12-13)."""
+    if len(sections) < 2:
+        return sum(s.words() for s in sections)
+    key = lambda t: re.sub(r"\d+", "#", t.strip())
+    seen = {}
+    for s in sections:
+        for t in {key(p.text) for p in s.paras}:
+            seen[t] = seen.get(t, 0) + 1
+    n = 0
+    for s in sections:
+        for p in s.paras:
+            t = p.text.strip()
+            furniture = len(sections) >= 3 and len(t.split()) <= 15 and seen.get(key(t), 0) * 2 >= len(sections)
+            if furniture or PRINT_FURNITURE.match(t):
+                continue
+            n += len([w for w in t.split() if "://" not in w])
+    return n
+
+
 def scan_note(doc: Doc, path: str) -> None:
     """A PDF or EPUB with pages but almost no words is page images. Say so and name the ways in, or the reader sees
     `words: 0` and has to work it out (L-011)."""
     n = str(doc.meta.get("pages") or "")
     pages = int(n) if n.isdigit() else len(doc.sections)
-    words = sum(s.words() for s in doc.sections)
+    words = body_words(doc.sections)
     if ocr_cache(path).exists():
         return
     if not pages or words >= SCAN_WORDS_PER_PAGE * pages:

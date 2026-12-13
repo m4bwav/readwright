@@ -729,6 +729,22 @@ class TestFormats(Base):
         self.assertNotIn("no text layer", cli("info", q)[1])
 
     @unittest.skipUnless(rw.tools()["pdftotext"] or rw.tools()["mutool"], "no pdftotext or mutool")
+    def test_browser_printed_picture_pages_say_so(self):   # Municode printed from Chrome: header and footer only
+        p = self.f("printed.pdf")
+        head = "ARTICLE IV. - COMMERCIAL AND EMPLOYMENT DISTRICTS |... https://library.example.com/codes/x..."
+        make_pdf(p, pages=tuple([(72, head, 760), (500, f"{i} of 4", 30), (72, "EXPAND 12/13/2026, 8:31 AM", 30)]
+                                for i in range(1, 5)))
+        self.assertIn("no text layer", cli("info", p)[1])
+        q = self.f("printed-text.pdf")   # the same furniture around a real body still reads as text
+        body = [(72, lorem(8, w), 700 - 40 * k) for k, w in enumerate(("north", "south", "east", "west"))]
+        make_pdf(q, pages=tuple([(72, head, 760)] + body + [(500, f"{i} of 3", 30)] for i in range(1, 4)))
+        self.assertNotIn("no text layer", cli("info", q)[1])
+
+    def test_tesseract_is_looked_for_in_its_windows_install_folder(self):   # the installer leaves PATH alone
+        if os.environ.get("RW_PATH_ONLY") != "1":
+            self.assertTrue(any(d.endswith("Tesseract-OCR") for d in rw.tool_dirs("tesseract")))
+
+    @unittest.skipUnless(rw.tools()["pdftotext"] or rw.tools()["mutool"], "no pdftotext or mutool")
     def test_ocr_text_replaces_an_empty_layer(self):   # L-018 `scans-need-ocr`: a kept OCR text is read like a text layer
         p = self.f("plates.pdf")
         make_pdf(p, pages=("", ""))

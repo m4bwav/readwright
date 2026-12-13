@@ -6,7 +6,14 @@ Write an entry the moment a real signal happens: a user correction, the same err
 
 ## Active
 
-### L-090 · 2026-11-15 · `hash-copyright-line`: a copyright sign read as '#' looked like a numbered head
+### L-091 · 2026-12-13 · `browser-print-furniture`: a printed web page of pictures read as text
+Trigger: three Municode articles saved from Chrome as PDF (9, 18 and 31 pages) were page images under Chrome's header and footer. `info` counted about 4 words a page of furniture, over the 10-a-page scan line, and said "small enough to read whole"; tesseract installed by winget was also not found, since it is off PATH. The agent OCR'd by hand with pdftoppm and tesseract.
+Hypothesis: print furniture repeats on every page and carries no body; any word count that decides "scan or text" must leave it out. Installers that skip PATH need a known-folder lookup.
+Rule: count body words only (repeated short lines, page counts, date-times and addresses left out) before calling a file text; for a scan, use `rw.py ocr`, not a hand-rolled render loop. Fixed in 0.74.0 with tests.
+Evidence: the three real files flag after the fix; the use-table PDF with a real text layer does not.
+Scope: skill
+Status: active · helpful 1 · harmful 0 · last_confirmed 2026-12-13
+ · 2026-11-15 · `hash-copyright-line`: a copyright sign read as '#' looked like a numbered head
 Trigger: rw.py IndexError in running_head_keys on a 2010 publisher PDF whose chapter openers end with "(c) 2010 Publisher. All rights reserved. doi: ...", the sign mapped to '#'.
 Hypothesis: any line that keys as a numbered head may have no folio number; code that reads the folio vote must accept an empty vote. Fixed in 0.71.2 with a test.
 

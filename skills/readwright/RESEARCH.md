@@ -146,3 +146,10 @@ Newest first. One entry per material finding; a quiet refresh gets one entry say
 - Sources: https://www.w3.org/TR/epub-33/, https://www.w3.org/TR/2026/CR-epub-34-20260721/, https://www.w3.org/news/2026/w3c-invites-implementations-of-epub-3-4-epub-reading-systems-3-4-and-epub-accessibility-1-2/, https://readium.org/lcp-specs/releases/lcp/latest, https://github.com/readium/readium-js/issues/66
 - Magnitude: n/a (initial)
 - Applied: C-20260929-1 (load_epub, epub_drm, nav_entries, ncx_entries)
+
+### R-20261217-1 · 2026-12-17 · Library-scale reading: rank across several books
+- Summary: arXiv 2607.17598 finds a flat index-then-read pattern works on one long document (what toc/read/grep/rank already do) but raw navigation degrades across a library of documents. Seed: `rank` over several files at once. Test before building: 10 questions over a folder of 5+ ebooks, calls and tokens to reach the right section, per-file rank vs cross-file rank.
+- Track: subject
+- Sources: https://arxiv.org/abs/2607.17598
+- Magnitude: minor (backlog seed)
+- Applied: none

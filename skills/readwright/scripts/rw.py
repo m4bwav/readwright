@@ -60,7 +60,7 @@ from pathlib import Path
 from urllib.parse import unquote, urldefrag
 import xml.etree.ElementTree as ET
 
-VERSION = "0.74.0"
+VERSION = "0.75.0"
 BIG_SECTION_CHARS = 200_000
 
 MB = 1024 * 1024
@@ -6393,6 +6393,134 @@ def cmd_quotes(a) -> int:
     return EXIT_MISSING if missing else 0
 
 
+# harvestwright: 2610.13075 https://arxiv.org/abs/2610.13075 tier - 2026-12-16
+# `facts`: a findings file for long reads (LongHarness, arXiv:2610.13075, adopt-partly). The file is an append-only
+# JSONL log: add, supersede, retract, open and close each append one row; nothing is edited in place, so a correction
+# leaves the old finding visible as superseded. Each finding cites `§N ¶P` (section, paragraph as `quotes` numbers them).
+FACT_REF = re.compile(r"^\s*(?:§|s)\s*(\d+)\s*(?:¶|p)\s*(\d+)\s*$", re.I)
+FACT_QUOTE = re.compile(r"[\"“]([^\"“”]{8,})[\"”]")
+
+
+def facts_state(path):
+    """Fold the log into (findings by id, open questions by id, problems)."""
+    facts, gaps, problems = {}, {}, []
+    fp = Path(path)
+    rows = fp.read_text(encoding="utf-8-sig").splitlines() if fp.exists() else []
+    for n, ln in enumerate(rows, 1):
+        if not ln.strip():
+            continue
+        try:
+            r = json.loads(ln)
+        except ValueError:
+            problems.append(f"line {n}: not JSON")
+            continue
+        op, rid = r.get("op"), r.get("id")
+        if op == "add":
+            facts[rid] = {"id": rid, "text": r.get("text", ""), "ref": r.get("ref", ""), "status": "active",
+                          "replaces": r.get("replaces")}
+            if r.get("replaces") in facts:
+                facts[r["replaces"]]["status"] = "superseded"
+                facts[r["replaces"]]["by"] = rid
+        elif op == "retract" and rid in facts:
+            facts[rid]["status"] = "retracted"
+            facts[rid]["why"] = r.get("why", "")
+        elif op == "open":
+            gaps[rid] = {"id": rid, "text": r.get("text", ""), "status": "open"}
+        elif op == "close" and rid in gaps:
+            gaps[rid].update(status="closed", answer=r.get("answer", ""))
+        else:
+            problems.append(f"line {n}: {op} {rid}: unknown op or id")
+    return facts, gaps, problems
+
+
+def _facts_append(path, row):
+    with open(path, "a", encoding="utf-8", newline="\n") as fh:
+        fh.write(json.dumps(row, ensure_ascii=False) + "\n")
+
+
+def cmd_facts(a) -> int:
+    facts, gaps, problems = facts_state(a.factsfile)
+    act = a.action
+    if act in ("add", "supersede"):
+        if not a.text or not a.ref:
+            raise RWError(f"facts {act} needs --text and --ref '§N ¶P'")
+        if not FACT_REF.match(a.ref):
+            raise RWError(f"bad ref {a.ref!r}: write it as §N ¶P (section number, paragraph number)")
+        old = None
+        if act == "supersede":
+            old = a.id
+            if old not in facts or facts[old]["status"] != "active":
+                raise RWError(f"no active finding {old!r} to supersede")
+        nid = f"F{sum(1 for _ in facts) + 1}"
+        _facts_append(a.factsfile, {"op": "add", "id": nid, "text": a.text, "ref": a.ref, "replaces": old})
+        print(nid if not old else f"{nid} supersedes {old}")
+        return 0
+    if act == "retract":
+        if a.id not in facts or facts[a.id]["status"] != "active":
+            raise RWError(f"no active finding {a.id!r} to retract")
+        _facts_append(a.factsfile, {"op": "retract", "id": a.id, "why": a.text or ""})
+        print(f"{a.id} retracted")
+        return 0
+    if act == "open":
+        if not a.text:
+            raise RWError("facts open needs --text 'the question'")
+        nid = f"Q{len(gaps) + 1}"
+        _facts_append(a.factsfile, {"op": "open", "id": nid, "text": a.text})
+        print(nid)
+        return 0
+    if act == "close":
+        if a.id not in gaps or gaps[a.id]["status"] != "open":
+            raise RWError(f"no open question {a.id!r} to close")
+        _facts_append(a.factsfile, {"op": "close", "id": a.id, "answer": a.text or ""})
+        print(f"{a.id} closed")
+        return 0
+    live = [f for f in facts.values() if f["status"] == "active"]
+    still = [g for g in gaps.values() if g["status"] == "open"]
+    if act == "show":
+        if a.json:
+            print(json.dumps({"findings": live, "open": still}, ensure_ascii=False))
+        else:
+            for f in live:
+                print(f'{f["id"]} {f["ref"]}: {f["text"]}')
+            for g in still:
+                print(f'open {g["id"]}: {g["text"]}')
+            print(f"{len(live)} findings, {len(still)} open ({sum(1 for f in facts.values() if f['status'] != 'active')} superseded or retracted hidden)")
+        return 0
+    # check
+    bad = list(problems)
+    doc = None
+    if a.book:
+        doc = load(a.book, a.member, a.via)
+    for f in live:
+        m = FACT_REF.match(f["ref"] or "")
+        if not m:
+            bad.append(f'{f["id"]}: bad ref {f["ref"]!r}')
+            continue
+        if doc is None:
+            continue
+        si, pi = int(m.group(1)), int(m.group(2))
+        if not 1 <= si <= len(doc.sections):
+            bad.append(f'{f["id"]}: §{si} does not exist (the book has {len(doc.sections)} sections)')
+            continue
+        paras = doc.sections[si - 1].paras
+        if not 1 <= pi <= len(paras):
+            bad.append(f'{f["id"]}: §{si} has {len(paras)} paragraphs, not ¶{pi}')
+            continue
+        for q in FACT_QUOTE.findall(f["text"]):   # a quoted span must be in that paragraph or the next one
+            near = "".join(quote_key(quote_norm(p.text)) for p in paras[pi - 1:pi + 1])
+            if quote_key(quote_norm(q).strip("\"' ")) not in near:
+                bad.append(f'{f["id"]}: quote not at §{si} ¶{pi}: "{q[:60]}"')
+    if a.json:
+        print(json.dumps({"bad": bad, "findings": len(live), "open": still}, ensure_ascii=False))
+    else:
+        for x in bad:
+            print(f"BAD {x}")
+        for g in still:
+            print(f'open {g["id"]}: {g["text"]}')
+        print(f"{len(live)} findings, {len(bad)} bad, {len(still)} open" + ("" if doc else " (no --book: refs checked for form only)"))
+    return EXIT_MISSING if bad else 0
+
+
 def cmd_grep(a) -> int:
     if not os.path.isfile(a.file) and os.path.isfile(a.pattern):   # grep "champion list" FILE (Manning IR reader, 2026-11-03)
         raise RWError(f"no such file: {a.file}; the file goes first: grep FILE PATTERN")
@@ -6650,6 +6778,16 @@ def main(argv=None) -> int:
     common(p)
     p.add_argument("quote", nargs="*", help="quotes to check")
     p.add_argument("--from", dest="from_file", metavar="QFILE", help="file with one quote per line")
+    p = sub.add_parser("facts", help="findings file for a long read: add, supersede, retract, open, close, check, show")
+    p.add_argument("action", choices=["add", "supersede", "retract", "open", "close", "check", "show"])
+    p.add_argument("factsfile", help="JSONL findings log (append-only)")
+    p.add_argument("id", nargs="?", help="finding (F3) to supersede or retract, question (Q2) to close")
+    p.add_argument("--text", help="the finding, question, retraction reason or answer")
+    p.add_argument("--ref", help="where the finding rests: §N ¶P (section, paragraph as quotes and read number them)")
+    p.add_argument("--book", help="with check: resolve every ref (and quoted span) against this file")
+    p.add_argument("--member", help="as for read")
+    p.add_argument("--via", choices=["pandoc", "markitdown"], help="as for read")
+    p.add_argument("--json", action="store_true")
     p = sub.add_parser("rank", help="sections (or paragraphs) ranked by BM25 for a few topic words: which to read first")
     common(p)
     p.add_argument("query", nargs="+", help="topic words; stop words and plural or -ing endings are folded")
@@ -6699,7 +6837,7 @@ def main(argv=None) -> int:
         a.section = ",".join(a.section)
     CACHE_OFF = getattr(a, "no_cache", False)
     try:
-        return {"info": cmd_info, "toc": cmd_toc, "outline": cmd_toc, "read": cmd_read, "grep": cmd_grep, "quotes": cmd_quotes, "rank": cmd_rank, "image": cmd_image, "note": cmd_note, "terms": cmd_terms, "dump": cmd_dump,
+        return {"info": cmd_info, "toc": cmd_toc, "outline": cmd_toc, "read": cmd_read, "grep": cmd_grep, "quotes": cmd_quotes, "facts": cmd_facts, "rank": cmd_rank, "image": cmd_image, "note": cmd_note, "terms": cmd_terms, "dump": cmd_dump,
                 "ocr": cmd_ocr, "page": cmd_page, "formats": cmd_formats}[a.cmd](a)
     except RWError as e:
         print(f"readwright: {e}", file=sys.stderr)

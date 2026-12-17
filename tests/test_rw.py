@@ -3909,5 +3909,44 @@ class QuotesTest(Base):
             self.assertIn("empty quote", err)
 
 
+class FactsTest(Base):   # harvestwright: 2610.13075 https://arxiv.org/abs/2610.13075 (findings file with supersede)
+    def book(self):
+        p = self.f("facts.md")
+        p.write_text("# Arrival\n\nThe keeper said, \u201cNobody leaves the island before the thaw.\u201d\n\n"
+                     "# Departure\n\nThe tide came at night.\n", encoding="utf-8")
+        return p
+
+    def test_add_supersede_retract_show_hides_old_rows(self):
+        f = self.f("f.jsonl")
+        self.assertEqual(cli("facts", "add", f, "--text", "a", "--ref", "§1 ¶2")[0], 0)
+        cli("facts", "add", f, "--text", "b", "--ref", "§2 ¶2")
+        code, out, _ = cli("facts", "supersede", f, "F2", "--text", "b fixed", "--ref", "s2 p2")
+        self.assertEqual((code, out.strip()), (0, "F3 supersedes F2"))
+        cli("facts", "retract", f, "F1", "--text", "misread")
+        cli("facts", "open", f, "--text", "when is the thaw?")
+        code, out, _ = cli("facts", "show", f, "--json")
+        d = json.loads(out)
+        self.assertEqual([x["id"] for x in d["findings"]], ["F3"])
+        self.assertEqual([x["id"] for x in d["open"]], ["Q1"])
+        self.assertEqual(len(f.read_text(encoding="utf-8").splitlines()), 5)   # append-only: nothing rewritten
+        self.assertEqual(cli("facts", "supersede", f, "F2", "--text", "x", "--ref", "§1 ¶1")[0], 1)   # already superseded
+        cli("facts", "close", f, "Q1", "--text", "spring")
+        self.assertEqual(json.loads(cli("facts", "show", f, "--json")[1])["open"], [])
+
+    def test_check_exits_three_on_bad_ref_and_misplaced_quote(self):
+        b, f = self.book(), self.f("f.jsonl")
+        cli("facts", "add", f, "--text", 'keeper: "Nobody leaves the island before the thaw"', "--ref", "§1 ¶2")
+        self.assertEqual(cli("facts", "check", f, "--book", b)[0], 0)
+        cli("facts", "add", f, "--text", "night tide", "--ref", "§2 ¶9")
+        code, out, _ = cli("facts", "check", f, "--book", b)
+        self.assertEqual(code, 3)
+        self.assertIn("BAD F2", out)
+        cli("facts", "supersede", f, "F2", "--text", '"Nobody leaves the island before the thaw"', "--ref", "§2 ¶2")
+        code, out, _ = cli("facts", "check", f, "--book", b)
+        self.assertEqual(code, 3)
+        self.assertIn("quote not at", out)
+        self.assertEqual(cli("facts", "add", f, "--text", "x", "--ref", "chapter 2")[0], 1)   # malformed ref refused
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=1)

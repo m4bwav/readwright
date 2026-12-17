@@ -153,3 +153,9 @@ Newest first. One entry per material finding; a quiet refresh gets one entry say
 - Sources: https://arxiv.org/abs/2607.17598
 - Magnitude: minor (backlog seed)
 - Applied: none
+
+### R-20261217-2 · 2026-12-17 · Replay ranked evidence just before the answer
+- Summary: ReContext (arXiv 2607.02509) improves long-context answers without training by gathering query-relevant evidence and replaying it after the full context, right before the question. For readwright: after `rank --sentences`, quote the top sentences again just before answering instead of relying on the model finding them in a long read. Its evidence selection uses attention weights, which local models do not expose; a text-only test on a 6.8K-token file hit the ceiling (8 of 8 every placement), so test on a long, hard book before making it a rule.
+- Track: practice
+- Sources: https://arxiv.org/abs/2607.02509
+- Magnitude: minor (note)

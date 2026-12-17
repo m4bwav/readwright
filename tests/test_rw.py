@@ -3948,5 +3948,77 @@ class FactsTest(Base):   # harvestwright: 2610.13075 https://arxiv.org/abs/2610.
         self.assertEqual(cli("facts", "add", f, "--text", "x", "--ref", "chapter 2")[0], 1)   # malformed ref refused
 
 
+
+class FactsEdgeTest(Base):   # harvestwright: 2610.13075 https://arxiv.org/abs/2610.13075 tier - 2026-12-16
+    def book(self):
+        p = self.f("edge.md")
+        p.write_text("# One\n\nThe keeper said nobody leaves the island before the thaw.\n\n"
+                     "The boat was painted red and blue every spring.\n\n# Two\n\nThe tide came at night.\n", encoding="utf-8")
+        return p
+
+    def test_non_object_row_is_bad_in_check_and_skipped_elsewhere(self):
+        b, f = self.book(), self.f("f.jsonl")
+        cli("facts", "add", f, "--text", 'x "nobody leaves the island"', "--ref", "§1 ¶2")
+        with open(f, "a", encoding="utf-8") as fh:
+            fh.write('[1]\n"str"\n')
+        code, out, _ = cli("facts", "check", f, "--book", b)
+        self.assertEqual(code, 3)
+        self.assertIn("not an object", out)
+        code, out, err = cli("facts", "show", f)
+        self.assertEqual(code, 0)
+        self.assertIn("not an object", err)
+        self.assertEqual(cli("facts", "add", f, "--text", "y", "--ref", "§1 ¶2")[0], 0)
+
+    def test_single_quotes_checked_and_unquoted_findings_reported(self):
+        b, f = self.book(), self.f("f.jsonl")
+        cli("facts", "add", f, "--text", "says 'painted green and gold every spring'", "--ref", "§1 ¶3")
+        code, out, _ = cli("facts", "check", f, "--book", b)
+        self.assertEqual(code, 3)
+        self.assertIn("quote not at", out)
+        g = self.f("g.jsonl")
+        cli("facts", "add", g, "--text", "says \u2018painted red and blue every spring\u2019", "--ref", "§1 ¶3")
+        cli("facts", "add", g, "--text", 'the "tide" matters', "--ref", "§2 ¶2")
+        cli("facts", "add", g, "--text", "the boat gets painted", "--ref", "§1 ¶3")
+        code, out, _ = cli("facts", "check", g, "--book", b)
+        self.assertEqual(code, 0)
+        self.assertIn("UNCHECKED F2 F3", out)
+        self.assertIn("2 unchecked", out)
+        self.assertEqual(cli("facts", "check", g, "--book", b, "--strict")[0], 3)
+
+    def test_quote_one_paragraph_later_is_near_failure(self):
+        b, f = self.book(), self.f("f.jsonl")
+        cli("facts", "add", f, "--text", '"painted red and blue every spring"', "--ref", "§1 ¶2")
+        code, out, _ = cli("facts", "check", f, "--book", b)
+        self.assertEqual(code, 3)
+        self.assertIn("NEAR: quote is in ¶P+1", out)
+        self.assertEqual(cli("facts", "check", f, "--book", b, "--tolerance", "1")[0], 0)
+
+    def test_log_records_document_and_check_flags_other_book(self):
+        b, f = self.book(), self.f("f.jsonl")
+        other = self.f("other.md")
+        other.write_text("# One\n\nSomething else entirely here.\n", encoding="utf-8")
+        cli("facts", "add", f, "--text", "x", "--ref", "§1 ¶2", "--book", b)
+        self.assertIn('"op": "doc"', f.read_text(encoding="utf-8").splitlines()[0])
+        self.assertEqual(cli("facts", "check", f, "--book", b)[0], 0)
+        code, out, _ = cli("facts", "check", f, "--book", other)
+        self.assertEqual(code, 3)
+        self.assertIn("DOC MISMATCH", out)
+        code, out, _ = cli("facts", "check", f, "--book", str(b) + ".missing")
+        self.assertEqual(code, 3)
+        self.assertIn("no such file", out)
+
+    def test_blank_text_refused_duplicate_ids_flagged_ids_never_reused(self):
+        f = self.f("f.jsonl")
+        self.assertEqual(cli("facts", "add", f, "--text", "   ", "--ref", "§1 ¶2")[0], 1)
+        self.assertEqual(cli("facts", "open", f, "--text", "  ")[0], 1)
+        with open(f, "w", encoding="utf-8") as fh:
+            fh.write('{"op": "add", "id": "F1", "text": "a", "ref": "§1 ¶2"}\n'
+                     '{"op": "add", "id": "F1", "text": "b", "ref": "§1 ¶2"}\n'
+                     '{"op": "add", "id": "F7", "text": broken\n')
+        code, out, _ = cli("facts", "check", f)
+        self.assertEqual(code, 3)
+        self.assertIn("BAD duplicate id F1", out)
+        self.assertEqual(cli("facts", "add", f, "--text", "c", "--ref", "§1 ¶2")[1].strip(), "F8")
+
 if __name__ == "__main__":
     unittest.main(verbosity=1)

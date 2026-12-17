@@ -60,7 +60,7 @@ from pathlib import Path
 from urllib.parse import unquote, urldefrag
 import xml.etree.ElementTree as ET
 
-VERSION = "0.75.0"
+VERSION = "0.75.1"
 BIG_SECTION_CHARS = 200_000
 
 MB = 1024 * 1024
@@ -6398,24 +6398,46 @@ def cmd_quotes(a) -> int:
 # JSONL log: add, supersede, retract, open and close each append one row; nothing is edited in place, so a correction
 # leaves the old finding visible as superseded. Each finding cites `§N ¶P` (section, paragraph as `quotes` numbers them).
 FACT_REF = re.compile(r"^\s*(?:§|s)\s*(\d+)\s*(?:¶|p)\s*(\d+)\s*$", re.I)
-FACT_QUOTE = re.compile(r"[\"“]([^\"“”]{8,})[\"”]")
+FACT_QUOTE = re.compile(r"[\"“]([^\"“”]{8,})[\"”]|(?<!\w)['‘]([^'‘’\n]{8,}?)['’](?!\w)")
+FACT_ID = re.compile(r'"id"\s*:\s*"([FQ])(\d+)"')
+
+
+def fact_quotes(text):
+    """Quoted spans of 8+ characters, double ("..." “...”) or single ('...' ‘...’) quoted."""
+    return [x or y for x, y in FACT_QUOTE.findall(text or "")]
+
+
+def facts_doc_stamp(path):
+    data = Path(path).read_bytes()
+    return {"op": "doc", "path": str(path), "size": len(data), "sha256": hashlib.sha256(data).hexdigest()[:16]}
 
 
 def facts_state(path):
-    """Fold the log into (findings by id, open questions by id, problems)."""
+    """Fold the log into (findings by id, open questions by id, problems, meta with doc row and highest ids)."""
     facts, gaps, problems = {}, {}, []
+    meta = {"doc": None, "max": {"F": 0, "Q": 0}}
     fp = Path(path)
     rows = fp.read_text(encoding="utf-8-sig").splitlines() if fp.exists() else []
     for n, ln in enumerate(rows, 1):
         if not ln.strip():
             continue
+        for k, v in FACT_ID.findall(ln):   # ids count even on rows that do not parse, so none is ever reused
+            meta["max"][k] = max(meta["max"][k], int(v))
         try:
             r = json.loads(ln)
         except ValueError:
             problems.append(f"line {n}: not JSON")
             continue
+        if not isinstance(r, dict):
+            problems.append(f"line {n}: not an object")
+            continue
         op, rid = r.get("op"), r.get("id")
-        if op == "add":
+        if op == "doc":
+            meta["doc"] = r
+        elif op == "add":
+            if rid in facts:
+                problems.append(f"duplicate id {rid} (line {n})")
+                continue
             facts[rid] = {"id": rid, "text": r.get("text", ""), "ref": r.get("ref", ""), "status": "active",
                           "replaces": r.get("replaces")}
             if r.get("replaces") in facts:
@@ -6425,12 +6447,15 @@ def facts_state(path):
             facts[rid]["status"] = "retracted"
             facts[rid]["why"] = r.get("why", "")
         elif op == "open":
+            if rid in gaps:
+                problems.append(f"duplicate id {rid} (line {n})")
+                continue
             gaps[rid] = {"id": rid, "text": r.get("text", ""), "status": "open"}
         elif op == "close" and rid in gaps:
             gaps[rid].update(status="closed", answer=r.get("answer", ""))
         else:
             problems.append(f"line {n}: {op} {rid}: unknown op or id")
-    return facts, gaps, problems
+    return facts, gaps, problems, meta
 
 
 def _facts_append(path, row):
@@ -6439,8 +6464,13 @@ def _facts_append(path, row):
 
 
 def cmd_facts(a) -> int:
-    facts, gaps, problems = facts_state(a.factsfile)
+    facts, gaps, problems, meta = facts_state(a.factsfile)
     act = a.action
+    if act != "check":
+        for x in problems:
+            print(f"warning: {a.factsfile}: {x} (skipped)", file=sys.stderr)
+    if act in ("add", "supersede", "open") and a.text is not None and not a.text.strip():
+        raise RWError(f"facts {act}: --text is empty")
     if act in ("add", "supersede"):
         if not a.text or not a.ref:
             raise RWError(f"facts {act} needs --text and --ref '§N ¶P'")
@@ -6451,7 +6481,12 @@ def cmd_facts(a) -> int:
             old = a.id
             if old not in facts or facts[old]["status"] != "active":
                 raise RWError(f"no active finding {old!r} to supersede")
-        nid = f"F{sum(1 for _ in facts) + 1}"
+        if a.book:
+            if not os.path.isfile(a.book):
+                raise RWError(f"no such file: {a.book}")
+            if meta["doc"] is None:   # the log records which document its refs point into
+                _facts_append(a.factsfile, facts_doc_stamp(a.book))
+        nid = f"F{max(meta['max']['F'], len(facts)) + 1}"
         _facts_append(a.factsfile, {"op": "add", "id": nid, "text": a.text, "ref": a.ref, "replaces": old})
         print(nid if not old else f"{nid} supersedes {old}")
         return 0
@@ -6464,7 +6499,7 @@ def cmd_facts(a) -> int:
     if act == "open":
         if not a.text:
             raise RWError("facts open needs --text 'the question'")
-        nid = f"Q{len(gaps) + 1}"
+        nid = f"Q{max(meta['max']['Q'], len(gaps)) + 1}"
         _facts_append(a.factsfile, {"op": "open", "id": nid, "text": a.text})
         print(nid)
         return 0
@@ -6488,14 +6523,28 @@ def cmd_facts(a) -> int:
         return 0
     # check
     bad = list(problems)
+    unchecked = []
     doc = None
     if a.book:
+        if not os.path.isfile(a.book):
+            print(f"BAD no such file: {a.book}")
+            return EXIT_MISSING
+        rec = meta["doc"]
+        if rec:
+            now = facts_doc_stamp(a.book)
+            if (rec.get("sha256"), rec.get("size")) != (now["sha256"], now["size"]):
+                bad.append(f'DOC MISMATCH: the log was written against {rec.get("path")} '
+                           f'({rec.get("size")} bytes, sha256 {rec.get("sha256")}), not {a.book}')
         doc = load(a.book, a.member, a.via)
+    tol = max(0, getattr(a, "tolerance", 0) or 0)
     for f in live:
         m = FACT_REF.match(f["ref"] or "")
         if not m:
             bad.append(f'{f["id"]}: bad ref {f["ref"]!r}')
             continue
+        qs = fact_quotes(f["text"])
+        if not qs:
+            unchecked.append(f["id"])
         if doc is None:
             continue
         si, pi = int(m.group(1)), int(m.group(2))
@@ -6506,19 +6555,28 @@ def cmd_facts(a) -> int:
         if not 1 <= pi <= len(paras):
             bad.append(f'{f["id"]}: §{si} has {len(paras)} paragraphs, not ¶{pi}')
             continue
-        for q in FACT_QUOTE.findall(f["text"]):   # a quoted span must be in that paragraph or the next one
-            near = "".join(quote_key(quote_norm(p.text)) for p in paras[pi - 1:pi + 1])
-            if quote_key(quote_norm(q).strip("\"' ")) not in near:
+        keys = [quote_key(quote_norm(p.text)) for p in paras]
+        for q in qs:   # a quoted span must be in the cited paragraph (or within --tolerance paragraphs after it)
+            k = quote_key(quote_norm(q).strip("\"' "))
+            if k in "".join(keys[pi - 1:pi + tol]):
+                continue
+            off = next((d for d in (1, -1, 2, -2) if 1 <= pi + d <= len(paras) and k in keys[pi + d - 1]), None)
+            if off is not None:
+                bad.append(f'{f["id"]}: NEAR: quote is in ¶P{off:+d} (§{si} ¶{pi + off}, cited ¶{pi}): "{q[:60]}"')
+            else:
                 bad.append(f'{f["id"]}: quote not at §{si} ¶{pi}: "{q[:60]}"')
     if a.json:
-        print(json.dumps({"bad": bad, "findings": len(live), "open": still}, ensure_ascii=False))
+        print(json.dumps({"bad": bad, "unchecked": unchecked, "findings": len(live), "open": still}, ensure_ascii=False))
     else:
         for x in bad:
             print(f"BAD {x}")
+        if unchecked:
+            print(f"UNCHECKED {' '.join(unchecked)}: no quoted span of 8+ characters to verify")
         for g in still:
             print(f'open {g["id"]}: {g["text"]}')
-        print(f"{len(live)} findings, {len(bad)} bad, {len(still)} open" + ("" if doc else " (no --book: refs checked for form only)"))
-    return EXIT_MISSING if bad else 0
+        print(f"{len(live)} findings, {len(bad)} bad, {len(unchecked)} unchecked, {len(still)} open"
+              + ("" if doc else " (no --book: refs checked for form only)"))
+    return EXIT_MISSING if bad or (unchecked and getattr(a, "strict", False)) else 0
 
 
 def cmd_grep(a) -> int:
@@ -6784,7 +6842,9 @@ def main(argv=None) -> int:
     p.add_argument("id", nargs="?", help="finding (F3) to supersede or retract, question (Q2) to close")
     p.add_argument("--text", help="the finding, question, retraction reason or answer")
     p.add_argument("--ref", help="where the finding rests: §N ¶P (section, paragraph as quotes and read number them)")
-    p.add_argument("--book", help="with check: resolve every ref (and quoted span) against this file")
+    p.add_argument("--book", help="with check: resolve every ref (and quoted span) against this file; with add: record it in the log")
+    p.add_argument("--tolerance", type=int, default=0, help="with check: also accept a quote up to N paragraphs after the cited one (default 0)")
+    p.add_argument("--strict", action="store_true", help="with check: exit 3 when a finding has no quote to verify (UNCHECKED)")
     p.add_argument("--member", help="as for read")
     p.add_argument("--via", choices=["pandoc", "markitdown"], help="as for read")
     p.add_argument("--json", action="store_true")

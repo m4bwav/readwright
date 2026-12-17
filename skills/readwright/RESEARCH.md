@@ -61,6 +61,13 @@ Best sources (primary first): the W3C EPUB specs, the MobileRead wiki for MOBI a
 
 ## Findings log
 
+### R-20261216-1 · 2026-12-16 · Question-driven second pass over parts (arXiv:2609.06702, PARSER)
+- Summary: PARSER reads a long document as parts and sends the same question to every part, then a lead reads what came back and asks follow-up questions instead of merging summaries. In the paper's frozen-reader ablation, reading 4K chunks one by one beat both 128K windows and a single reader over the whole document. Its trained lead does not carry over; the training-free half does. For readwright this fits quote hunts: after the outline-then-section pass, a second pass can put one focused question to each part and have the caller ask the next one, with no reduce step. No code now. The local route for that pass is local-delegate's `delegate.py extract` (one query per chunk, evidence lines or NONE; m4bwav/local-delegate PR #41, #42).
+- Track: practice
+- Sources: https://arxiv.org/abs/2609.06702, https://github.com/m4bwav/local-delegate/pull/41
+- Magnitude: 0.1
+- applied: note (RESEARCH.md only)
+
 ### R-20261103-2 · 2026-11-03 · Progressive disclosure: one level helps, a second does not; tooling quiet
 - Summary: arXiv 2607.17598 (InfiniteBench, three harnesses, three model families): one level of disclosure beats raw navigation across many books and helps little when the harness already retrieves well; a second routing level never helps and can hurt ("buys context, not intelligence"). Supports readwright's flat toc-then-section shape. Tooling: ebook-rs (Rust crate 0.16.4) ships an EPUB-only MCP server with get_toc and validate_epub; the MCP registry adds EPUBCheck and EPUB lint/translate servers, none for sectioned multi-format reading; onebirdrocks/ebook-mcp inactive. Testing: nothing new (olmOCR-Bench still PDF-only); EPUBCheck added to the plan as a fixture validator.
 - Track: practice, tooling, testing

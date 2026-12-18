@@ -2,6 +2,11 @@
 
 Every change to [SKILL.md](SKILL.md) and its companions, newest first, each with the reason. Reasons cite findings in [RESEARCH.md](RESEARCH.md) (`R-`), lessons in [LEARNINGS.md](LEARNINGS.md) (`L-`), and test runs in [TESTS.md](TESTS.md) (`T-`). State in `evergreen.json`. Protocol: MAINTENANCE.md.
 
+### C-20261218-1 · 2026-12-18 · Converter versions updated (research only)
+- because: R-20261218-1
+- files: RESEARCH.md (Current understanding: converters; Open questions)
+- calibre 9.20 and pandoc 3.15 recorded; SKILL.md unchanged.
+
 ### C-20261216-2 · 2026-12-16 · `rw.py facts` edge fixes (0.75.1)
 - A JSONL row that parses but is not an object is `BAD line N: not an object` in `check` and a skipped warning elsewhere (it crashed every command). Single-quoted spans ('...', ‘...’) are checked as quotes; a finding with no checkable quote is reported `UNCHECKED` and counted (exit 3 only with `--strict`). The quote must be in the cited paragraph: one a paragraph away is `NEAR: quote is in ¶P+1`, exit 3; `--tolerance N` restores the old slack. `facts add --book FILE` records the document (path, size, sha256 prefix) in a `doc` row and `check` reports `DOC MISMATCH` against another file; a missing `--book` exits 3. Blank `--text` is refused, a duplicate id is `BAD duplicate id`, and new ids are one past the highest id in any row, even one that does not parse. Reason: an independent check of 0.75.0; on six planted sets (20 findings, 10 planted errors each) the off-by-one paragraph citation went uncaught in every set (9/10), now 10/10 with no false alarms.
 - files: scripts/rw.py, references/distilling.md, tests/test_rw.py (five tests), version fields

@@ -3469,6 +3469,11 @@ class ImageAndSuperscript(unittest.TestCase):
         for m in ("plugin.json", ".claude-plugin/plugin.json", "directory/.claude-plugin/plugin.json"):
             self.assertEqual(json.loads((root / m).read_text(encoding="utf-8"))["version"], rw.VERSION, m)
 
+    def test_the_directory_copy_is_current(self):
+        done = subprocess.run([sys.executable, str(ROOT / "dev/build_directory.py"), "--check"], stdout=subprocess.PIPE,
+                              stderr=subprocess.STDOUT, universal_newlines=True)
+        self.assertEqual(done.returncode, 0, done.stdout)
+
 
 EN_PARA = "The harbour clerk and the keeper of the light were in the tower that was built for the ships of the bay, and it is said that they have not left."
 DE_PARA = "Der Hafenmeister und die Frau von dem Turm sind nicht auf der Insel, aber sie wird mit dem Boot nach dem Sturm auch wieder bei den Leuten sein."

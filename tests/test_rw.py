@@ -240,7 +240,8 @@ def make_eml(path):
     Path(path).write_bytes(bytes(m))
 
 
-def make_pdf(path, pages=("Hello from page one", "Second page text")):
+def make_pdf(path, pages=("Hello from page one", "Second page text"), letters=None):
+    """letters: {"B": 0x0C} gives the font a text map that sends that letter to that character code."""
     objs = ["<< /Type /Catalog /Pages 2 0 R >>", None, "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"]
     kids = []
     for text in pages:
@@ -252,6 +253,13 @@ def make_pdf(path, pages=("Hello from page one", "Second page text")):
         objs.append(f"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> >> /Contents {len(objs)} 0 R >>")
         kids.append(f"{len(objs)} 0 R")
     objs[1] = f"<< /Type /Pages /Kids [{' '.join(kids)}] /Count {len(kids)} >>"
+    if letters:
+        pairs = "\n".join(f"<{c:02x}> <{letters.get(chr(c), c):04x}>" for c in range(32, 127))
+        cmap = ("/CIDInit /ProcSet findresource begin\n12 dict begin\nbegincmap\n/CMapName /x def\n/CMapType 2 def\n"
+                f"1 begincodespacerange\n<00> <ff>\nendcodespacerange\n95 beginbfchar\n{pairs}\nendbfchar\n"
+                "endcmap\nend\nend")
+        objs.append(f"<< /Length {len(cmap)} >>\nstream\n{cmap}\nendstream")
+        objs[2] = f"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /ToUnicode {len(objs)} 0 R >>"
     out = bytearray(b"%PDF-1.4\n")
     offs = []
     for i, o in enumerate(objs, 1):
@@ -708,6 +716,31 @@ class TestFormats(Base):
         doc = rw.load(str(p))
         self.assertEqual(len(doc.sections), 2)
         self.assertIn("Second page text", rw.render_paras(doc.sections[1].paras))
+
+    def test_mend_breaks_tells_a_sign_from_a_page_break(self):   # L-093 `sign-as-page-break`
+        plain = "the \f is 0.4\nsecond\n\f\fx\n"   # -nopgbrk: the page breaks are gone, the three signs stay
+        broken = "the \f is 0.4\n\fsecond\n\f\f\fx\n\f"
+        mended = rw.mend_breaks(broken, plain)
+        self.assertEqual((mended.count("\f"), mended.count("\ufffd")), (3, 3))
+        self.assertTrue(mended.startswith("the \ufffd is 0.4\n\fsecond\n"))
+        self.assertEqual(rw.mend_breaks("a\n\f\fb\n\f", "a\nb\n"), "a\n\f\fb\n\f")   # an empty page stays a page
+        self.assertIsNone(rw.mend_breaks("a\n\fb", "a\nc"))   # the two texts differ: no guess
+
+    @unittest.skipUnless(rw.tools()["pdftotext"], "no pdftotext")
+    def test_a_sign_mapped_to_the_page_break_keeps_page_numbers(self):   # L-093: Xpdf prints the sign, Poppler drops it
+        p = self.f("beta.pdf")
+        make_pdf(p, pages=("The B of the fund is low", "Page two has B twice: B", "Page three"), letters={"B": 0x0C})
+        doc = rw.load(str(p))
+        self.assertEqual(len(doc.sections), 3)
+        self.assertIn("Page three", rw.render_paras(doc.sections[2].paras))
+        self.assertIn("twice", cli("read", p, "--section", "2")[1])
+        if "\ufffd" in rw.render_paras(doc.sections[0].paras):
+            self.assertIn("3 signs", cli("info", p)[1])
+
+    def test_dot_leaders_are_not_lost_signs(self):   # L-093: one contents page of U+FFFD dots read as 34,116 lost signs
+        dots = "\ufffd" * 60
+        self.assertEqual(rw.lost_signs([f"Preface {dots} vii\nOne {dots} 1", "x \ufffd 0.5, \ufffd\ufffd 2", "\ufffd"]), [2, 2, 2, 3])
+        self.assertEqual(rw.lost_signs(["", dots, "plain"]), [])
 
     @unittest.skipUnless(rw.tools()["pdftotext"] or rw.tools()["mutool"], "no pdftotext or mutool")
     def test_scanned_pdf_says_so(self):   # L-011: page images gave `words: 0` and no hint

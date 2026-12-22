@@ -60,7 +60,7 @@ from pathlib import Path
 from urllib.parse import unquote, urldefrag
 import xml.etree.ElementTree as ET
 
-VERSION = "0.76.0"
+VERSION = "0.76.1"
 BIG_SECTION_CHARS = 200_000
 
 MB = 1024 * 1024
@@ -2978,6 +2978,43 @@ def need(tool: str, what: str, install: str) -> str:
     return p
 
 
+def mend_breaks(text: str, plain: str):
+    """text with every page-break character that is really a printed sign turned into U+FFFD. plain is the same text
+    extracted without page breaks, so a form feed it still holds is a sign. None when the two texts do not match."""
+    parts, out, i = text.split("\f"), [], 0
+    for k, want in enumerate(plain.split("\f")):
+        out.append("\ufffd" if k else "")
+        seen, start = 0, i
+        while i == start or seen < len(want):   # pages between two signs
+            if i == len(parts) or not want.startswith(parts[i], seen):
+                return None
+            out.append(("\f" if i > start else "") + parts[i])
+            seen, i = seen + len(parts[i]), i + 1
+    return None if any(parts[i:]) else "".join(out) + "\f" * (len(parts) - i)
+
+
+def mend_page_breaks(tmp: Path, cmd: list, pages) -> None:
+    """Xpdf's pdftotext, the one Git for Windows ships, prints a sign whose font maps it to U+000C as that character.
+    It is the page break, so every later page shifted (L-093). A real break follows a line end; when one does not, or
+    there are more breaks than pages, extract once more with -nopgbrk and mark the signs."""
+    text = tmp.read_bytes().decode("utf-8", "replace")
+    if not re.search(r"[^\n\f]\f", text) and not (str(pages).isdigit() and text.count("\f") > int(pages)):
+        return
+    other = tmp.with_suffix(".nobreak")
+    try:
+        if run([cmd[0], "-nopgbrk", *cmd[1:-1], str(other)]).returncode == 0 and other.exists():
+            mended = mend_breaks(text, other.read_bytes().decode("utf-8", "replace"))
+            if mended is not None:
+                tmp.write_bytes(mended.encode("utf-8"))
+    finally:
+        other.unlink(missing_ok=True)
+
+
+def lost_signs(pages: list) -> list:
+    """The page of every U+FFFD: a sign the fonts give no letter. Runs of three or more are the dots of a contents page."""
+    return [n for n, p in enumerate(pages, 1) for run_ in re.findall("\ufffd+", p) if len(run_) < 3 for _ in run_]
+
+
 def load_pdf(path) -> Doc:
     doc = Doc(path, "pdf")
     tl = tools()
@@ -2997,10 +3034,12 @@ def load_pdf(path) -> Doc:
         cp = cache_path(path, "pdftotext", ".txt")
         if CACHE_OFF or not cp.exists():
             tmp = tmp_cache(cp)
-            r = run([tl["pdftotext"], "-enc", "UTF-8", path, str(tmp)])
+            cmd = [tl["pdftotext"], "-enc", "UTF-8", path, str(tmp)]
+            r = run(cmd)
             if r.returncode != 0 or not tmp.exists():
                 tmp.unlink(missing_ok=True)
                 raise RWError("pdftotext failed: " + tool_error(r))
+            mend_page_breaks(tmp, cmd, doc.meta.get("pages"))
             publish_cache(tmp, cp)
         text = cp.read_bytes().decode("utf-8", "replace")
     elif tl["mutool"]:
@@ -3031,6 +3070,13 @@ def load_pdf(path) -> Doc:
         gap = missing_page_note(pages)
         if gap:
             doc.notes.append(gap)
+    elif str(doc.meta.get("pages")).isdigit() and len(pages) > int(doc.meta["pages"]):
+        doc.notes.append(f"the text splits into {len(pages)} pages and the PDF has {doc.meta['pages']}: page numbers are off")
+    lost = lost_signs(pages)
+    if lost:
+        doc.notes.append(f"{len(lost)} sign{'s have' if len(lost) > 1 else ' has'} no letter in this PDF's fonts and "
+                         f"show{'' if len(lost) > 1 else 's'} as \ufffd (first on PDF page {lost[0]}): look at the page "
+                         "image before quoting a formula")
     shift = printed_offset(pages)
     labels = {} if shift else printed_labels(pages)
     if labels:
@@ -3236,10 +3282,12 @@ def pdf_layout(path, tl) -> list:
     cp = cache_path(path, "pdftotext-layout", ".txt")
     if CACHE_OFF or not cp.exists():
         tmp = tmp_cache(cp)
-        r = run([tl["pdftotext"], "-layout", "-enc", "UTF-8", path, str(tmp)])
+        cmd = [tl["pdftotext"], "-layout", "-enc", "UTF-8", path, str(tmp)]
+        r = run(cmd)
         if r.returncode != 0 or not tmp.exists():
             tmp.unlink(missing_ok=True)
             return []
+        mend_page_breaks(tmp, cmd, None)
         publish_cache(tmp, cp)
     return cp.read_bytes().decode("utf-8", "replace").split("\f")
 

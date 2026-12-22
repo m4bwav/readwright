@@ -70,8 +70,8 @@
     }
   ],
   "counts": {
-    "learnings": 13,
-    "changes": 9,
+    "learnings": 14,
+    "changes": 10,
     "research": 12,
     "tests": 5
   },
@@ -87,6 +87,6 @@
     "last_failure": null,
     "research_after_days": null
   },
-  "version": "0.76.0",
+  "version": "0.76.1",
   "last_consolidated": "2026-11-05"
 }

@@ -17,6 +17,7 @@ led to: L-011, C-20261023-1
 
 ### T-20261102-1 · 2026-11-02 · unittest, tests/real_files.py, real book files · Windows 11, Python 3.14 · 97/97, 38/38
 - `python tests/test_rw.py`: 97 tests OK (8 new in TestFiveCs). `tests/real_files.py`: 38 passed. Real files (not committed): the image-only EPUB OCR'd in 35 s, grep triple-take 20 hits; the DjVu split into 174 sections with the five chapters.
+- led to: none
 
 ### T-20260929-4 · 2026-09-29 · claude plugin eval 2.1.281 (default model) · Windows 11 native for trigger and decoy, WSL2 Ubuntu for the Bash cases · 8/8
 - New case action-2 (full size): "what happens in chapters 16 and 17 of ./fixture/moby.epub?". The fixture downloads Moby-Dick from Project Gutenberg (215,845 words, about 309,000 tokens); graders: Skill called, `rw.py ... read` in the trace, the answer names the Pequod or Peleg or Bildad and the Ramadan, and no whole-book dump (unzip -p, epr -d, pandoc or markitdown to stdout). Tagged `bash, fullsize`.

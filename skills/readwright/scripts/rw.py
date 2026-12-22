@@ -60,7 +60,7 @@ from pathlib import Path
 from urllib.parse import unquote, urldefrag
 import xml.etree.ElementTree as ET
 
-VERSION = "0.75.1"
+VERSION = "0.76.0"
 BIG_SECTION_CHARS = 200_000
 
 MB = 1024 * 1024
@@ -4408,7 +4408,7 @@ def scan_note(doc: Doc, path: str) -> None:
     routes = [f"read the copy beside it: {', '.join(sibs)}{djvu}"] if sibs else []
     eng = ocr_engine() if doc.fmt == "pdf" or epub_page_images(path) else None
     if eng:
-        how = {"paddle": "PaddleOCR", "windows": "the OCR built into Windows"}.get(eng, "tesseract")
+        how = {"unlimited": "Unlimited-OCR-2", "paddle": "PaddleOCR", "windows": "the OCR built into Windows"}.get(eng, "tesseract")
         routes.append(f"OCR it once with `rw.py ocr \"{p.name}\"` ({how}; then info, toc, read and grep use the text)")
     elif find_tool("ocrmypdf"):
         routes.append("add a text layer with `ocrmypdf --skip-text IN OUT` (installed)")
@@ -4478,7 +4478,8 @@ import sys, os
 os.environ.setdefault("PADDLE_PDX_DISABLE_MODEL_SOURCE_CHECK", "True")
 from pathlib import Path
 from paddleocr import PaddleOCR
-ocr = PaddleOCR(use_doc_orientation_classify=False, use_doc_unwarping=False, use_textline_orientation=False)
+ocr = PaddleOCR(use_doc_orientation_classify=False, use_doc_unwarping=False, use_textline_orientation=False,
+                enable_mkldnn=False)  # paddle 3.3 on Windows CPUs: "ConvertPirAttribute2RuntimeAttribute not support"
 for q in sorted(Path(sys.argv[1]).glob("p*.png")):
     r = ocr.predict(str(q))[0]
     out, last = [], None
@@ -4492,6 +4493,43 @@ for q in sorted(Path(sys.argv[1]).glob("p*.png")):
 """
 
 
+# harvestwright: baidu-unlimited-ocr-2 https://huggingface.co/baidu/Unlimited-OCR-2 tier - 2026-12-21
+# The two n-gram settings stop the model from looping on dotted contents pages (92% word errors without, 4% with).
+# save_results stays False: the model's own saving code calls eval() on what it read.
+UNLIMITED_OCR_PY = r"""
+import re, sys
+from pathlib import Path
+import torch
+from transformers import AutoModel, AutoTokenizer
+kw = dict(trust_remote_code=True, local_files_only=True)
+tok = AutoTokenizer.from_pretrained(sys.argv[2], **kw)
+model = AutoModel.from_pretrained(sys.argv[2], use_safetensors=True, torch_dtype=torch.bfloat16, **kw).eval().cuda()
+for q in sorted(Path(sys.argv[1]).glob("p*.png")):
+    r = model.infer(tok, image_file=str(q), output_path="", save_results=False, eval_mode=True, max_new_tokens=6000,
+                    no_repeat_ngram_size=35, ngram_window=128)
+    q.with_suffix(".txt").write_text(r if isinstance(r, str) else "", encoding="utf-8")
+"""
+
+
+def unlimited_text(raw: str) -> str:
+    """Unlimited-OCR-2's answer as plain text: each layout block becomes a paragraph, its tag and box dropped."""
+    out = []
+    for part in re.split(r"<BLOCK>", raw.replace("<PAGE>", "")):
+        part = re.sub(r"^\w+(?:<LEVEL\d+>)?(?:\[[^\]\n]*\])*<FORK>", "", part.strip())
+        part = re.sub(r"<\|[^|\n]*\|>", "", part).strip()
+        if part:
+            out.append(part)
+    return "\n\n".join(out)
+
+
+def unlimited_setup() -> tuple | None:
+    """(python, model folder) for Unlimited-OCR-2, only when the user named both: the model's folder holds code that
+    runs, so readwright neither downloads it nor guesses where it is."""
+    py = os.environ.get("READWRIGHT_UNLIMITED_PYTHON", "").strip()
+    md = os.environ.get("READWRIGHT_UNLIMITED_MODEL", "").strip()
+    return (py, md) if py and md and Path(py).is_file() and Path(md, "config.json").is_file() else None
+
+
 def paddle_python() -> str | None:
     """A Python with paddleocr installed, named by READWRIGHT_PADDLE_PYTHON (readwright never installs it)."""
     py = os.environ.get("READWRIGHT_PADDLE_PYTHON", "").strip()
@@ -4499,10 +4537,12 @@ def paddle_python() -> str | None:
 
 
 def ocr_engine() -> str | None:
-    """`paddle` (PP-OCRv5 through READWRIGHT_PADDLE_PYTHON), `windows` (the OCR built into Windows 10 and 11,
+    """`unlimited` (Unlimited-OCR-2 on an NVIDIA GPU, when both its variables are set), `paddle` (PP-OCRv5 through READWRIGHT_PADDLE_PYTHON), `windows` (the OCR built into Windows 10 and 11,
     through Windows PowerShell 5.1), `tesseract`, or None. Paddle comes first: on a blurred 80 dpi page it read
     260 of 260 words where Windows OCR returned 38 words of noise (2026-12-03, harvest item lo-paddleocr-vl)."""
     hide = {t.strip() for t in os.environ.get("RW_HIDE_TOOLS", "").split(",") if t.strip()}
+    if "unlimited" not in hide and unlimited_setup():
+        return "unlimited"
     if "paddle" not in hide and paddle_python():
         return "paddle"
     if os.name == "nt" and "windows-ocr" not in hide and find_tool("powershell"):
@@ -4537,7 +4577,17 @@ def ocr_pages(path: str, first: int, last: int, dpi: int, engine: str, images: l
             m = re.match(r"p-?0*(\d+)$", q.stem)
             if m:
                 imgs[int(m.group(1))] = q
-        if engine == "paddle":
+        if engine == "unlimited":
+            hp = os.path.join(td, "unlimited_ocr.py")
+            with open(hp, "w", encoding="utf-8") as f:
+                f.write(UNLIMITED_OCR_PY)
+            py, model = unlimited_setup()
+            r = run([py, hp, td, model], timeout=600 + 400 * len(imgs))
+            if r.returncode != 0:
+                raise RWError("Unlimited-OCR-2 failed: " + tool_error(r))
+            for t in Path(td).glob("p*.txt"):
+                t.write_text(unlimited_text(t.read_text(encoding="utf-8")), encoding="utf-8")
+        elif engine == "paddle":
             hp = os.path.join(td, "paddle_ocr.py")
             with open(hp, "w", encoding="utf-8") as f:
                 f.write(PADDLE_OCR_PY)

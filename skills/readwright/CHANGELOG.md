@@ -2,6 +2,12 @@
 
 Every change to [SKILL.md](SKILL.md) and its companions, newest first, each with the reason. Reasons cite findings in [RESEARCH.md](RESEARCH.md) (`R-`), lessons in [LEARNINGS.md](LEARNINGS.md) (`L-`), and test runs in [TESTS.md](TESTS.md) (`T-`). State in `evergreen.json`. Protocol: MAINTENANCE.md.
 
+### C-20261221-1 · 2026-12-21 · Unlimited-OCR-2 as an opt-in engine; PaddleOCR runs on Windows CPUs again (0.76.0)
+- `rw.py ocr` uses baidu's Unlimited-OCR-2 when `READWRIGHT_UNLIMITED_PYTHON` and `READWRIGHT_UNLIMITED_MODEL` are both set. It needs an NVIDIA GPU with about 8 GB free and runs code from the model's folder, so readwright never downloads it. On 8 held-out Wikisource scans it made 5.1% word errors where PaddleOCR made 55.8%: PaddleOCR reads side-by-side columns straight across.
+- The PaddleOCR helper stopped before the first page with "ConvertPirAttribute2RuntimeAttribute not support" on paddle 3.3 and a Windows CPU. It now turns oneDNN off.
+- because: R-20261221-1
+- files: scripts/rw.py, SKILL.md, references/formats.md, RESEARCH.md, tests/test_rw.py (four tests), version fields
+
 ### C-20261218-1 · 2026-12-18 · Converter versions updated (research only)
 - because: R-20261218-1
 - files: RESEARCH.md (Current understanding: converters; Open questions)

@@ -3844,6 +3844,34 @@ class PaddleEngineTest(unittest.TestCase):
     def test_helper_script_compiles(self):
         compile(rw.PADDLE_OCR_PY, "paddle_ocr.py", "exec")
 
+    def test_unlimited_needs_both_variables(self):
+        with tempfile.TemporaryDirectory() as d:
+            py = Path(d, "python.exe")
+            py.write_text("")
+            env = {"READWRIGHT_UNLIMITED_PYTHON": str(py), "READWRIGHT_UNLIMITED_MODEL": d, "RW_HIDE_TOOLS": ""}
+            with unittest.mock.patch.dict(os.environ, env):
+                self.assertNotEqual(rw.ocr_engine(), "unlimited")  # no model in the folder yet
+                Path(d, "config.json").write_text("{}")
+                self.assertEqual(rw.ocr_engine(), "unlimited")
+                with unittest.mock.patch.dict(os.environ, {"RW_HIDE_TOOLS": "unlimited"}):
+                    self.assertNotEqual(rw.ocr_engine(), "unlimited")
+                with unittest.mock.patch.dict(os.environ, {"READWRIGHT_UNLIMITED_MODEL": ""}):
+                    self.assertNotEqual(rw.ocr_engine(), "unlimited")
+
+    def test_unlimited_answer_becomes_paragraphs(self):
+        raw = ("<PAGE><BLOCK>header[403, 20, 685, 34]<FORK>TABLES.\n<BLOCK>title<LEVEL1>[1, 2, 3, 4]<FORK>II. TITLES.\n"
+               "<BLOCK>text[1, 2, 3, 4][5, 6, 7, 8]<FORK>one [sic] line\nand <the> next\n<BLOCK>image[1, 2, 3, 4]<FORK>\n")
+        self.assertEqual(rw.unlimited_text(raw), "TABLES.\n\nII. TITLES.\n\none [sic] line\nand <the> next")
+
+    def test_unlimited_helper(self):
+        compile(rw.UNLIMITED_OCR_PY, "unlimited_ocr.py", "exec")
+        self.assertIn("save_results=False", rw.UNLIMITED_OCR_PY)
+        self.assertIn("no_repeat_ngram_size=35", rw.UNLIMITED_OCR_PY)
+
+    def test_helper_turns_onednn_off(self):
+        """paddle 3.3 stops on Windows CPUs with oneDNN on, before the first page is read."""
+        self.assertIn("enable_mkldnn=False", rw.PADDLE_OCR_PY)
+
 
 class QuotesTest(Base):
     def fixture(self):

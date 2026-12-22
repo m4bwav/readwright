@@ -166,3 +166,14 @@ Newest first. One entry per material finding; a quiet refresh gets one entry say
 - Track: practice
 - Sources: https://arxiv.org/abs/2607.02509
 - Magnitude: minor (note)
+
+### R-20261221-1 · 2026-12-21 · Unlimited-OCR-2 against PaddleOCR on scanned book pages
+- Summary: both engines read English Wikisource pages whose text people had validated. While building, 9 pages: Unlimited-OCR-2 7.3% word errors (281 of 3,826), PaddleOCR 14.5% (554 of 3,826). Held out, 8 pages from other works through `rw.py ocr`: 5.1% (194 of 3,827) against 55.8% (2,135 of 3,827), words present 95.3% against 89.6%. The gap is reading order: PaddleOCR returns lines by height, so two columns come out interleaved. Hardest for both: a 1750s book and a 1731 magazine with long s (14.4% and 11.8% for Unlimited-OCR-2).
+- Without `no_repeat_ngram_size=35, ngram_window=128` the model looped on a contents page with dot leaders (92.2% word errors, 395 s); with them 3.8% in 79 s.
+- Safety: the model needs `trust_remote_code`; its files were read first. Its own `save_results` path calls `eval()` on model output, so the helper keeps that off.
+- Cost: 7.6 GB of video memory at peak; 34 to 109 s a page on an RTX 5060 Ti. PaddleOCR on the CPU of the same machine: 40 to 100 s a page with oneDNN off.
+- Open: ordering PaddleOCR's lines by column before joining them would close most of the gap without a GPU.
+- Track: subject
+- Sources: https://huggingface.co/baidu/Unlimited-OCR-2, https://en.wikisource.org/wiki/Category:Validated
+- Magnitude: moderate (new optional engine)
+- Applied: scripts/rw.py, references/formats.md, SKILL.md (C-20261221-1)

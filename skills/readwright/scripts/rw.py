@@ -60,7 +60,7 @@ from pathlib import Path
 from urllib.parse import unquote, urldefrag
 import xml.etree.ElementTree as ET
 
-VERSION = "0.75.1"
+VERSION = "0.76.0"
 BIG_SECTION_CHARS = 200_000
 
 MB = 1024 * 1024
@@ -4408,7 +4408,7 @@ def scan_note(doc: Doc, path: str) -> None:
     routes = [f"read the copy beside it: {', '.join(sibs)}{djvu}"] if sibs else []
     eng = ocr_engine() if doc.fmt == "pdf" or epub_page_images(path) else None
     if eng:
-        how = {"paddle": "PaddleOCR", "windows": "the OCR built into Windows"}.get(eng, "tesseract")
+        how = {"unlimited": "Unlimited-OCR-2", "paddle": "PaddleOCR", "windows": "the OCR built into Windows"}.get(eng, "tesseract")
         routes.append(f"OCR it once with `rw.py ocr \"{p.name}\"` ({how}; then info, toc, read and grep use the text)")
     elif find_tool("ocrmypdf"):
         routes.append("add a text layer with `ocrmypdf --skip-text IN OUT` (installed)")
@@ -4478,7 +4478,8 @@ import sys, os
 os.environ.setdefault("PADDLE_PDX_DISABLE_MODEL_SOURCE_CHECK", "True")
 from pathlib import Path
 from paddleocr import PaddleOCR
-ocr = PaddleOCR(use_doc_orientation_classify=False, use_doc_unwarping=False, use_textline_orientation=False)
+ocr = PaddleOCR(use_doc_orientation_classify=False, use_doc_unwarping=False, use_textline_orientation=False,
+                enable_mkldnn=False)  # paddle 3.3 on Windows CPUs: "ConvertPirAttribute2RuntimeAttribute not support"
 for q in sorted(Path(sys.argv[1]).glob("p*.png")):
     r = ocr.predict(str(q))[0]
     out, last = [], None
@@ -4492,6 +4493,65 @@ for q in sorted(Path(sys.argv[1]).glob("p*.png")):
 """
 
 
+# harvestwright: baidu-unlimited-ocr-2 https://huggingface.co/baidu/Unlimited-OCR-2 tier - 2026-12-21
+# The two n-gram settings stop the model from looping on dotted contents pages (92% word errors without, 4% with).
+# save_results stays False: the model's own saving code calls eval() on what it read.
+UNLIMITED_OCR_PY = r"""
+import re, sys
+from pathlib import Path
+import torch
+from transformers import AutoModel, AutoTokenizer
+kw = dict(trust_remote_code=True, local_files_only=True)
+tok = AutoTokenizer.from_pretrained(sys.argv[2], **kw)
+model = AutoModel.from_pretrained(sys.argv[2], use_safetensors=True, torch_dtype=torch.bfloat16, **kw).eval().cuda()
+for q in sorted(Path(sys.argv[1]).glob("p*.png")):
+    r = model.infer(tok, image_file=str(q), output_path="", save_results=False, eval_mode=True, max_new_tokens=6000,
+                    no_repeat_ngram_size=35, ngram_window=128)
+    q.with_suffix(".txt").write_text(r if isinstance(r, str) else "", encoding="utf-8")
+"""
+
+
+def unlimited_text(raw: str) -> str:
+    """Unlimited-OCR-2's answer as plain text: each layout block becomes a paragraph, its tag and box dropped. A block
+    that ends in <MERGE> goes on in the next one (the next column), so the two are joined by a line break."""
+    out, joined = [], False
+    for part in re.split(r"(?:^|\n)\s*(?:<PAGE>\s*)?<BLOCK>", raw):
+        part = re.sub(r"^(?:[\w -]+)?(?:<LEVEL\d+>)?\s*(?:\[[\d, .]*\]\s*)*<FORK>", "", part.strip())
+        part = re.sub(r"<\|/?[a-z_]+\|>", "", part).strip()
+        more = part.endswith("<MERGE>")
+        part = part.removesuffix("<MERGE>").rstrip()
+        if part.startswith("<table"):
+            rows = [[re.sub(r"\s*<[^>]*>\s*", " ", c).strip() for c in re.findall(r"(?s)<t[dh][^>]*>(.*?)</t[dh]>", row)]
+                    for row in re.findall(r"(?s)<tr[^>]*>(.*?)</tr>", part)]
+            part = html.unescape("\n".join(" | ".join(r) for r in rows)) or part
+        if part and joined and out:
+            out[-1] += "\n" + part
+        elif part:
+            out.append(part)
+        joined = more or (joined and not part)
+    return "\n\n".join(out)
+
+
+def unlimited_setup() -> tuple | None:
+    """(python, model folder) for Unlimited-OCR-2, only when the user named both: the model's folder holds code that
+    runs, so readwright neither downloads it nor guesses where it is."""
+    py = os.environ.get("READWRIGHT_UNLIMITED_PYTHON", "").strip()
+    md = os.environ.get("READWRIGHT_UNLIMITED_MODEL", "").strip()
+    return (py, md) if py and md and Path(py).is_file() and Path(md, "config.json").is_file() else None
+
+
+def ocr_setting_warnings() -> list:
+    """One line per OCR variable that is set but unusable, so a typo does not quietly hand the scan to a weaker engine."""
+    hide, out = os.environ.get("RW_HIDE_TOOLS", ""), []
+    named = [v for v in ("READWRIGHT_UNLIMITED_PYTHON", "READWRIGHT_UNLIMITED_MODEL") if os.environ.get(v, "").strip()]
+    if named and "unlimited" not in hide and not unlimited_setup():
+        out.append("Unlimited-OCR-2 is not used: READWRIGHT_UNLIMITED_PYTHON must be the full path of a Python program and "
+                   "READWRIGHT_UNLIMITED_MODEL a folder with the model's config.json")
+    if os.environ.get("READWRIGHT_PADDLE_PYTHON", "").strip() and "paddle" not in hide and not paddle_python():
+        out.append("PaddleOCR is not used: READWRIGHT_PADDLE_PYTHON must be the full path of a Python program")
+    return out
+
+
 def paddle_python() -> str | None:
     """A Python with paddleocr installed, named by READWRIGHT_PADDLE_PYTHON (readwright never installs it)."""
     py = os.environ.get("READWRIGHT_PADDLE_PYTHON", "").strip()
@@ -4499,10 +4559,12 @@ def paddle_python() -> str | None:
 
 
 def ocr_engine() -> str | None:
-    """`paddle` (PP-OCRv5 through READWRIGHT_PADDLE_PYTHON), `windows` (the OCR built into Windows 10 and 11,
+    """`unlimited` (Unlimited-OCR-2 on an NVIDIA GPU, when both its variables are set), `paddle` (PP-OCRv5 through READWRIGHT_PADDLE_PYTHON), `windows` (the OCR built into Windows 10 and 11,
     through Windows PowerShell 5.1), `tesseract`, or None. Paddle comes first: on a blurred 80 dpi page it read
     260 of 260 words where Windows OCR returned 38 words of noise (2026-12-03, harvest item lo-paddleocr-vl)."""
     hide = {t.strip() for t in os.environ.get("RW_HIDE_TOOLS", "").split(",") if t.strip()}
+    if "unlimited" not in hide and unlimited_setup():
+        return "unlimited"
     if "paddle" not in hide and paddle_python():
         return "paddle"
     if os.name == "nt" and "windows-ocr" not in hide and find_tool("powershell"):
@@ -4537,7 +4599,22 @@ def ocr_pages(path: str, first: int, last: int, dpi: int, engine: str, images: l
             m = re.match(r"p-?0*(\d+)$", q.stem)
             if m:
                 imgs[int(m.group(1))] = q
-        if engine == "paddle":
+        if engine == "unlimited":
+            hp = os.path.join(td, "unlimited_ocr.py")
+            with open(hp, "w", encoding="utf-8") as f:
+                f.write(UNLIMITED_OCR_PY)
+            py, model = unlimited_setup()
+            try:
+                r = run([py, hp, td, os.path.abspath(model)], timeout=600 + 400 * len(imgs))
+                why = tool_error(r) if r.returncode else ""
+            except (RWError, OSError) as e:
+                why = str(e)
+            if why:
+                raise RWError(f"Unlimited-OCR-2 failed: {why}. Pages finished in earlier rounds are kept. It needs an NVIDIA "
+                              "GPU with about 8 GB free; RW_HIDE_TOOLS=unlimited uses the next engine instead")
+            for t in Path(td).glob("p*.txt"):
+                t.write_text(unlimited_text(t.read_text(encoding="utf-8")), encoding="utf-8")
+        elif engine == "paddle":
             hp = os.path.join(td, "paddle_ocr.py")
             with open(hp, "w", encoding="utf-8") as f:
                 f.write(PADDLE_OCR_PY)
@@ -4647,6 +4724,8 @@ def cmd_ocr(a) -> int:
     if not engine:
         raise RWError("no OCR engine: on Windows 10 or 11 the built-in one needs powershell.exe; elsewhere install "
                       "tesseract (`brew install tesseract`, `apt install tesseract-ocr`). Nothing was installed.")
+    for w in ocr_setting_warnings():
+        print("warning: " + w, file=sys.stderr)
     doc = load_pdf(a.file) if images is None and not ocr_cache(a.file).exists() else None
     n = str((doc.meta if doc else {}).get("pages") or "")
     total = int(n) if n.isdigit() else (len(doc.sections) if doc else 0)
@@ -4665,7 +4744,9 @@ def cmd_ocr(a) -> int:
         # L-088 `ocr-resume`: a cache left by an earlier --pages run has pages with no text; OCR those
         blank = [i + 1 for i, t in enumerate(pages) if not t.strip()]
         if not blank or _ocr_blanks_tried(cache, blank):
-            print(f"already OCR'd: {fmt_n(total)} pages in {cache} (--force redoes it)")
+            side = cache.with_suffix(".engine")
+            by = f" by {side.read_text(encoding='utf-8')}" if side.exists() else ""
+            print(f"already OCR'd{by}: {fmt_n(total)} pages in {cache} (--force redoes it with {engine})")
             return EXIT_OK
         runs = _page_runs(blank)
         print(f"ocr: resuming, {fmt_n(len(blank))} of {fmt_n(total)} pages have no text yet", file=sys.stderr)
@@ -4674,7 +4755,9 @@ def cmd_ocr(a) -> int:
         if not m:
             raise RWError("--pages takes N or N-M")
         runs = [(int(m.group(1)), min(int(m.group(2) or m.group(1)), total))]
-    batch = max(1, a.batch)
+    batch = max(1, a.batch or (5 if engine == "unlimited" else 25))
+    side = cache.with_suffix(".engine")
+    used = set(side.read_text(encoding="utf-8").split(", ")) if side.exists() and any(p.strip() for p in pages) else set()
     todo = [(lo, min(last, lo + batch - 1)) for first, last in runs for lo in range(first, last + 1, batch)]
     for lo, hi in todo:
         pages[lo - 1:hi] = ocr_pages(a.file, lo, hi, a.dpi, engine, images)
@@ -4682,6 +4765,8 @@ def cmd_ocr(a) -> int:
         tmp = tmp_cache(cache)
         tmp.write_bytes("\f".join(pages).encode("utf-8"))
         publish_cache(tmp, cache)
+        used.add(engine)
+        side.write_text(", ".join(sorted(used)), encoding="utf-8")
         print(f"ocr: pages {lo}-{hi} of {total}", file=sys.stderr, flush=True)
     if not a.pages:
         _ocr_blanks_mark(cache, [i + 1 for i, t in enumerate(pages) if not t.strip()])
@@ -6883,7 +6968,7 @@ def main(argv=None) -> int:
     p.add_argument("file")
     p.add_argument("--pages", help="only these pages, N or N-M (added to what is already kept)")
     p.add_argument("--dpi", type=int, default=200, help="render resolution (default 200)")
-    p.add_argument("--batch", type=int, default=25, help="pages per render-and-OCR round; progress is saved after each")
+    p.add_argument("--batch", type=int, help="pages per render-and-OCR round; progress is saved after each (default 25, 5 with Unlimited-OCR-2)")
     p.add_argument("--force", action="store_true", help="redo pages already OCR'd")
     p = sub.add_parser("page", help="render PDF pages to PNG files, to look at plates, tables or a doubtful text layer")
     p.add_argument("file")

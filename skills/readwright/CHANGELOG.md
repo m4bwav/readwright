@@ -2,6 +2,11 @@
 
 Every change to [SKILL.md](SKILL.md) and its companions, newest first, each with the reason. Reasons cite findings in [RESEARCH.md](RESEARCH.md) (`R-`), lessons in [LEARNINGS.md](LEARNINGS.md) (`L-`), and test runs in [TESTS.md](TESTS.md) (`T-`). State in `evergreen.json`. Protocol: MAINTENANCE.md.
 
+### C-20261221-2 · 2026-12-21 · Learnings consolidation: 26 active to 11
+- because: audit flag consolidate:26>25
+- files: LEARNINGS.md, LEARNINGS-ARCHIVE.md, directory/ (rebuilt), ../../tests/test_rw.py, ../../AGENTS.md (Rules)
+- L-074 to L-088 moved to the archive: each is a defect fixed in rw.py with a test. What they share is the new L-092 `book-run-defects`, four checks for a first read of a new publisher's book. L-090 had lost its heading in a merge and is restored in the archive; L-044 is retired as unused; L-091 is reworded. The packaged copy in `directory/` had stayed at 0.73.0; it is rebuilt, and the version test now covers it.
+
 ### C-20261221-1 · 2026-12-21 · Unlimited-OCR-2 as an opt-in engine; PaddleOCR runs on Windows CPUs again (0.76.0)
 - `rw.py ocr` uses baidu's Unlimited-OCR-2 when `READWRIGHT_UNLIMITED_PYTHON` and `READWRIGHT_UNLIMITED_MODEL` are both set. It needs an NVIDIA GPU with about 8 GB free and runs code from the model's folder, so readwright never downloads it. On 8 held-out Wikisource scans it made 5.1% word errors where PaddleOCR made 55.8%: PaddleOCR reads side-by-side columns straight across.
 - A finished file now remembers which engine read it, and `ocr` says so. An OCR variable that is set but unusable prints a warning instead of falling to a weaker engine in silence.

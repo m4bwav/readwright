@@ -6,61 +6,21 @@ Write an entry the moment a real signal happens: a user correction, the same err
 
 ## Active
 
+### L-092 · 2026-12-21 · `book-run-defects`: every new publisher brings one new defect, and they fall into four kinds
+- Trigger: sixteen defects met while reading real books between 2026-11-07 and 2026-11-15, each fixed in rw.py (L-074 to L-090, now in the archive with their books and versions).
+- Hypothesis: the text layer, the outline and the layout come from different tools at each publisher, so a parser tuned on one book meets a new convention on the next. The output looks finished while part of the book is missing.
+- Rule: check these four before trusting a first read. (1) The outline: titles that repeat one word chapter after chapter, or that look like file names, mean a lost outline; compare `mutool show FILE outline | wc -l` with `toc`. (2) Missing text: when a section stops on a colon, read the section after it before calling text lost. (3) Text that is not body: captions, blurbs, print headers and page numbers must not count toward "scan or text" or open a section. (4) In the code: a limit such as `--max-words` counts from the chosen start point, and a vote over page numbers must accept no votes. To find a cause, read one page of the raw input first: `pdftotext -layout` for a PDF, the XHTML for an EPUB.
+- Evidence: the tests named in the archived entries; 16 fixes, versions 0.55.0 to 0.71.2.
+- Scope: skill
+- Status: active · helpful 1 · harmful 0 · last_confirmed 2026-12-21
+
 ### L-091 · 2026-12-13 · `browser-print-furniture`: a printed web page of pictures read as text
-Trigger: three Municode articles saved from Chrome as PDF (9, 18 and 31 pages) were page images under Chrome's header and footer. `info` counted about 4 words a page of furniture, over the 10-a-page scan line, and said "small enough to read whole"; tesseract installed by winget was also not found, since it is off PATH. The agent OCR'd by hand with pdftoppm and tesseract.
-Hypothesis: print furniture repeats on every page and carries no body; any word count that decides "scan or text" must leave it out. Installers that skip PATH need a known-folder lookup.
-Rule: count body words only (repeated short lines, page counts, date-times and addresses left out) before calling a file text; for a scan, use `rw.py ocr`, not a hand-rolled render loop. Fixed in 0.74.0 with tests.
-Evidence: the three real files flag after the fix; the use-table PDF with a real text layer does not.
-Scope: skill
-Status: active · helpful 1 · harmful 0 · last_confirmed 2026-12-13
- · 2026-11-15 · `hash-copyright-line`: a copyright sign read as '#' looked like a numbered head
-Trigger: rw.py IndexError in running_head_keys on a 2010 publisher PDF whose chapter openers end with "(c) 2010 Publisher. All rights reserved. doi: ...", the sign mapped to '#'.
-Hypothesis: any line that keys as a numbered head may have no folio number; code that reads the folio vote must accept an empty vote. Fixed in 0.71.2 with a test.
-
-### L-088 · 2026-11-07 · `ocr-resume`: a partial OCR looked finished
-Trigger: everscout ai-music run on Boulanger, The Csound Book (MIT 2000, 746-page scan). `rw.py ocr FILE --pages 1-24` first, to read the contents cheaply; then `rw.py ocr FILE` answered "already OCR'd" because the cache file existed, and the book read as 3k words. Fix (0.71.1): a plain run OCRs pages still empty and remembers the ones that stay empty. OCR on Windows ran at about 9 pages a second here, so OCR the whole scan up front rather than sampling.
-
-### L-087 · 2026-11-07 · `long-captions`: figure captions as long as body paragraphs
-Trigger: everscout downtempo run on Wilson, Make: Analog Synthesizers (Maker Media 2013 EPUB): ch. 3 carries a caption under every figure (Figure 3-1. ... up to 60 words), so a 16-section read was a fifth captions, and --min-para-words could not drop them without dropping real paragraphs; the reader piped the output through grep -v. Fix (0.71.0): `read --drop-captions` drops body paragraphs that start Figure/Fig./Table/Plate/Exhibit/Listing, a number and a stop or colon; prose that names a figure (Figure 3-8 shows) stays.
-
-### L-086 · 2026-11-07 · `overprinted-blurb`: a back-cover blurb on every page
-A 2002 Addison-Wesley PDF rip (Beck, Test-Driven Development: By Example) carries the book's blurb and a credits block as a hidden layer on every one of its 218 pages. pdftotext interleaves it with the page's own sentences, sometimes mid-sentence, so paragraphs ran half blurb; `--drop-repeated` only dropped short whole paragraphs. 8-word runs that recur on 30% or more of the pages are now cut out of paragraphs too (31,066 words gone; 79k to 48k words). Where the two layers overlap glyph by glyph the text is letter-interleaved salad that no text pass can undo; read around it or OCR the page.
-
-### L-085 · 2026-11-07 · `chapter-subsections`: --chapter dropped a chapter's unnumbered subsections
-Tidy First? (O'Reilly EPUB) nests Never, Later, After, First, Summary under 21. First, After, Later, Never; --chapter matched only titles starting with the number, so the reader got a 65-word opener and had to fetch five sections by position. A matched chapter now takes the deeper sections that follow it.
-
-### L-084 · 2026-11-07 · `file-label-outline`: bookmarks named after production files
-Trigger: everscout ai-sfx run on Bilbao, Numerical Sound Synthesis (Wiley 2009 PDF): every bookmark was a typesetter file name (Unlock-fmatter, Unlock-ch1 ... Unlock-biblio, Unlock-index), so `toc` and `lit ingest` printed no chapter titles. Fix (0.69.0): `label_title` swaps such a name for the section's first short line (number prefixed for chN; Chapter N and Appendix A lines joined to the next; Index, Bibliography and the like keep only that word). A front-matter label whose first line is prose stays as it was.
-
-### L-083 · 2026-11-07 · `two-line-heads`: layout heads wrapped onto two lines; Symbol-font signs
-Trigger: open item from L-082 (Continuous Delivery heads cut at the line end) and the everscout ai-sfx run on Francis, The Audio Effects Workshop (Cengage 2011 PDF), whose text read À24.0 dB and þ2 dB. Cause: layout_head_titles took the next non-blank line as body, so a wrapped second line (under eight words) cut or dropped the head; pdftotext maps the Symbol font minus and plus to À and þ. Fix (0.68.0): a short Title Case second line (lowercase start allowed) with body after it is joined; À and þ before a digit become - and + when a book has three or more.
-
-### L-082 · 2026-11-07 · `minor-word-heads`: Title Case heads with lowercase minor words
-Trigger: everscout multi-agent-grind run on Humble and Farley, Continuous Delivery (2010 PDF): `read --section 28 --headings` listed 5 of 9 rule headings. Cause: layout_head_titles rejected any lowercase word longer than three letters, and Title Case keeps before, from, with, your lowercase. Fix: a TITLE_MINOR set of such words passes; long two-line heads still list cut at the line end.
-
-### L-081 · 2026-11-07 · `run-in-pdf-heads`: headings glued to the paragraph under them
-Trigger: everscout ai-sfx run on Zizza, Game Audio Fundamentals (Focal 2023 PDF, outline at chapter level only): `read --section 19 --headings` said no headings, though the chapter has about 40. Cause: plain pdftotext runs a heading line into the next paragraph (The Importance of Sound From the ambience ...), so no paragraph looked like a heading. Fix (0.66.0): `pdftotext -layout` keeps the heading on its own line after a blank line; short Title Case lines there with body text under them become titles, and a paragraph starting with one, followed by a capital, is a heading. Running heads (indented far right) and the chapter's own title are skipped; at least three per section.
-
-### L-080 · 2026-11-07 · `letter-spaced-cells`: tracked-out table text split into letters
-Trigger: reading Zizza, Game Audio Fundamentals (Focal 2023 PDF) for everscout ai-sfx, the asset-list figure printed file names as `cp_sfx_penguin_ l a s e r_ 0 2 .w av`. Cause: pdftotext emits a space between widely tracked glyphs. Fix (0.65.0): `join_lines` joins runs of four or more one-character tokens that hold a lower-case letter and a `_` or `.` (or five letters), glues `word_ next` in file names and rejoins a split known extension (`.w av`). Prose lists like `a 1 b 2` and capital runs like `U S A` stay.
-
-### L-079 · 2026-11-07 · `mobi-code-as-quote`: a Kindle book's code read as prose
-Trigger: reading Lanham, Game Audio Development With Unity 5.x (Packt MOBI, converted by calibre), `--skip-code` said it found no code blocks while C# lines sat inside numbered steps. Cause: calibre writes each listing as `<blockquote>` holding `<tt>` spans split by `<br/>`, not `<pre>`. Fix (0.60.0): a block wholly in monospace that is a blockquote or has line breaks becomes a code block; on this book 2 listings and their lead-ins left section 39. Hypothesis: most Packt and O'Reilly MOBI or AZW3 files convert this way; a book that sets one-line commands as monospace paragraphs without a blockquote still keeps them as prose.
-
-### L-078 · 2026-11-07 · `chapter-heads-on-pages`: a scan had pages but no chapters
-Trigger: reading Yewdall, Practical Art of Motion Picture Sound (4th ed., scan, OCR), toc listed 678 page sections and `--group` folded nothing, because the left page carries the chapter head and the right the book title; finding ch. 14 and 19 took a grep of the toc. Fix (0.59.0): `toc --chapters` builds page ranges from Chapter N heads at the top of pages, accepting only rising numbers so a cross-reference cannot start a chapter; it found all 22. Hypothesis: any page-sectioned book with numbered chapter heads, text or OCR, maps this way; books with unnumbered chapters still need `--group` or the printed contents.
-
-### L-077 · 2026-11-07 · `dingbat-bullet-l`: list bullets read as the letter l
-Trigger: reading Holman, Sound for Film and Television (3rd ed., Focal/Elsevier PDF), every bullet item began with a lone "l " and a list of premixes ran on one line as "l Dialog l Foley l Ambience". Cause: the bullet is the filled circle of an Advent Pi (AdvPi1) dingbat font, which pdftotext maps to the letter l. Fix (0.58.0): when pdffonts lists an AdvPi, Zapf Dingbats or Wingdings font, a line opening with a lone l and a capital becomes a "- " item, and a run on one line splits into one item per line. Also: several sections read in one call with `--section 248,250,251`, not a shell loop.
-
-### L-076 · 2026-11-07 · `percent-encoded-nameddest`: an InDesign PDF lost 664 of 710 outline entries
-Trigger: reading Pirkle, Designing Audio Effect Plugins in C++ (2nd ed.), the toc held 46 entries, each chapter named after its last subsection ("1.8 Bibliography" for all of ch. 1). Cause: MuPDF writes named destinations percent-encoded (`Book.indd%3APage%201%3A3914`) while `pdfinfo -dests` prints them plain, so only the few entries linked by page number survived. Fix (0.57.0): look the name up decoded too. Same run: `--at-para` was refused with `--compact` and silently ignored with `--out` (the file started at the section top); both now start at the paragraph. Hypothesis: a PDF toc whose titles repeat one subsection word (Bibliography, Homework) chapter after chapter is a lost outline, not the book's structure; check `mutool show FILE outline | wc -l` against the toc.
-
-### L-075 · 2026-11-07 · `word-cap-before-start`: --max-words with --at-para printed nothing
-Trigger: reading Russ, Sound Synthesis and Sampling, `read -s 17 --at-para 69 --max-words 2300` printed nothing and exited 0, while `--max-chars` worked. Cause: the word cap cut the section from its top before the `--at-para`/`--offset` start was applied, so the start fell past the capped text. Fix (0.56.0): with a start, the cap counts words from it, and a start past the end is an error. The same book's bookmarks stopped at the parts; `read --section N --headings` gave the chapter map, so the giant-section note now names it first. Hypothesis: every cap must apply after the start point.
-
-### L-074 · 2026-11-07 · `lead-in-colon`: an entry's list sat in the sections after it
-The Sound Effects Bible ch. 18 is an encyclopedia: each entry ends "Here is a list of techniques and tricks:" and the list items are the next outline entries, one level down. Read by selected section numbers, every entry seemed to end mid-sentence, and the reader first suspected lost lists. Fix: `read` adds a hint naming the sections a selection's closing colon points to (0.55.0). Rule: before calling text lost, read the section after the one that stops on a colon.
+- Trigger: three web articles saved from a browser as PDF (9, 18 and 31 pages) were page images under the browser's header and footer. `info` counted about 4 words a page of furniture, over the 10-a-page scan line, and said "small enough to read whole". tesseract, installed by winget, was not found either, since it is off PATH, and the pages were OCR'd by hand.
+- Hypothesis: print furniture repeats on every page and carries no body, so any word count that decides "scan or text" must leave it out. Installers that skip PATH need a known-folder lookup.
+- Rule: for a scan use `rw.py ocr`, never a hand-rolled render loop. If `info` calls a file text but gives a handful of words a page, open one page as an image before believing it. Fixed in 0.74.0 with tests; kept active because other print dialogs lay their furniture out differently.
+- Evidence: the three files are flagged after the fix; a table PDF with a real text layer is not.
+- Scope: skill
+- Status: active · helpful 1 · harmful 0 · last_confirmed 2026-12-13
 
 ### L-060 · 2026-11-06 · `pull-quote-fragments`: a short line repeated in the next paragraph is nearly always a heading
 - Trigger: a PDF with pull quotes put a sidebar's fragment in the body, then the same sentence whole. Dropping such a fragment looked cheap.
@@ -101,14 +61,6 @@ The Sound Effects Bible ch. 18 is an encyclopedia: each entry ends "Here is a li
 - Evidence: of 24.8k words, `--lang en` printed 9.0k, de 7.9k, fr 5.6k. Counting only token ends kept 8.0k English paragraph words; anywhere 8.5k. A 40-paragraph sample of the English: none wholly in another language, 2 interleaved with other lines, which a paragraph filter cannot split. Five single-language books: no `info` note. TestReadLang, C-20261104-6. Kept active because only one polyglot book was tried.
 - Scope: skill
 - Status: active · helpful 1 · harmful 0 · last_confirmed 2026-11-04
-
-### L-044 · 2026-11-04 · `fixed-folio-rises`, `fixed-folio-kinds`: tell a folio by its number when size cannot separate it
-- Trigger: a synthetic fixed-layout EPUB in one type size gave `1 The sentence starts [image omitted: a.jpg] and ends here.`; with a caption size, a marker with alt text still glued. Spreads and roman front matter then stayed in the text as numbers (L-048, merged here).
-- Hypothesis: size and height may be unknown, but printed number minus spine position stays constant, and a year in a sentence does not fit that.
-- Rule: a bare number is a folio when number minus position is constant at one a file, or at two a file allowing the pair. Lowercase roman runs separately and needs only 3 files, since front matter is short; a repeated `i` never rises, so it stays.
-- Evidence: TestFixedLayoutMarkers; C-20261104-3, C-20261104-6. Kept active because it is synthetic only: no real spread EPUB was at hand, so confirm on the first one met.
-- Scope: skill
-- Status: active · helpful 0 · harmful 0 · last_confirmed 2026-11-04
 
 ### L-041 · 2026-11-04 · `scrambled-text-layer`: long lowercase runs separate a bad OCR layer from clean books
 - Trigger: Arcade Game Typography (PDF, 129 MB): an embedded OCR layer glues and interleaves words, and upside-down lines become contents titles.

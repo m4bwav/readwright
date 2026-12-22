@@ -14,8 +14,8 @@
   "topic": "Reading text from ebook and document formats for AI agents: EPUB (W3C spec), MOBI/AZW/KFX, FB2, OOXML, ODF, RTF, HTML, EML, PDF text extraction; the converters readwright shells out to (calibre, poppler, MuPDF, LibreOffice, pandoc, markitdown); DRM markers; agent tools for sectioned document reading",
   "tier": "moderate",
   "interval_days": 20.0,
-  "last_checked": "2026-11-03",
-  "next_due": "2026-11-23",
+  "last_checked": "2026-12-18",
+  "next_due": "2027-01-10",
   "verify_at_use": false,
   "volatile_claims": [
     {
@@ -36,13 +36,7 @@
     }
   ],
   "contradiction": null,
-  "events": [
-    {
-      "date": "2026-10-19",
-      "settle_days": 30,
-      "note": "EPUB 3.4 Candidate Recommendation comment period ends; check whether it moved to Proposed Recommendation"
-    }
-  ],
+  "events": [],
   "streak": {
     "quiet": 0,
     "pinned_min": 0,
@@ -67,12 +61,18 @@
       "m": 0.3,
       "interval_after": 20.0,
       "note": "calibre 9.17, pandoc 3.13, markitdown 0.1.9, poppler 26.10, MuPDF 1.28.5, EPUB 3.4 CRD; arXiv 2607.17598 backs one outline level; ebook-rs MCP noted; consolidation 34->13; cost: searches 5 Â· fetches 8 Â· tool calls 15"
+    },
+    {
+      "date": "2026-12-18",
+      "m": 0.15,
+      "interval_after": 20.0,
+      "note": "calibre 9.20, pandoc 3.15 recorded; EPUB 3.4 still CRD; tooling quiet; cost: searches 4 · fetches 1 · tool calls 6"
     }
   ],
   "counts": {
-    "learnings": 12,
-    "changes": 8,
-    "research": 11,
+    "learnings": 13,
+    "changes": 9,
+    "research": 12,
     "tests": 5
   },
   "consolidate_every": 25,
@@ -87,6 +87,6 @@
     "last_failure": null,
     "research_after_days": null
   },
-  "version": "0.73.0",
+  "version": "0.76.0",
   "last_consolidated": "2026-11-05"
 }

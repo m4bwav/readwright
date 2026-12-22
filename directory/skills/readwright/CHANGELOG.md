@@ -2,6 +2,38 @@
 
 Every change to [SKILL.md](SKILL.md) and its companions, newest first, each with the reason. Reasons cite findings in [RESEARCH.md](RESEARCH.md) (`R-`), lessons in [LEARNINGS.md](LEARNINGS.md) (`L-`), and test runs in [TESTS.md](TESTS.md) (`T-`). State in `evergreen.json`. Protocol: MAINTENANCE.md.
 
+### C-20261221-2 · 2026-12-21 · Learnings consolidation: 26 active to 11
+- because: audit flag consolidate:26>25
+- files: LEARNINGS.md, LEARNINGS-ARCHIVE.md, directory/ (rebuilt), ../../tests/test_rw.py, ../../AGENTS.md (Rules)
+- L-074 to L-088 moved to the archive: each is a defect fixed in rw.py with a test. What they share is the new L-092 `book-run-defects`, four checks for a first read of a new publisher's book. L-090 had lost its heading in a merge and is restored in the archive; L-044 is retired as unused; L-091 is reworded. The packaged copy in `directory/` had stayed at 0.73.0; it is rebuilt, and the version test now covers it.
+
+### C-20261221-1 · 2026-12-21 · Unlimited-OCR-2 as an opt-in engine; PaddleOCR runs on Windows CPUs again (0.76.0)
+- `rw.py ocr` uses baidu's Unlimited-OCR-2 when `READWRIGHT_UNLIMITED_PYTHON` and `READWRIGHT_UNLIMITED_MODEL` are both set. It needs an NVIDIA GPU with about 8 GB free and runs code from the model's folder, so readwright never downloads it. On 8 held-out Wikisource scans it made 5.1% word errors where PaddleOCR made 55.8%: PaddleOCR reads side-by-side columns straight across.
+- A finished file now remembers which engine read it, and `ocr` says so. An OCR variable that is set but unusable prints a warning instead of falling to a weaker engine in silence.
+- The PaddleOCR helper stopped before the first page with "ConvertPirAttribute2RuntimeAttribute not support" on paddle 3.3 and a Windows CPU. It now turns oneDNN off.
+- because: R-20261221-1
+- files: scripts/rw.py, SKILL.md, references/formats.md, RESEARCH.md, tests/test_rw.py (seven tests), version fields
+
+### C-20261218-1 · 2026-12-18 · Converter versions updated (research only)
+- because: R-20261218-1
+- files: RESEARCH.md (Current understanding: converters; Open questions)
+- calibre 9.20 and pandoc 3.15 recorded; SKILL.md unchanged.
+
+### C-20261216-2 · 2026-12-16 · `rw.py facts` edge fixes (0.75.1)
+- A JSONL row that parses but is not an object is `BAD line N: not an object` in `check` and a skipped warning elsewhere (it crashed every command). Single-quoted spans ('...', ‘...’) are checked as quotes; a finding with no checkable quote is reported `UNCHECKED` and counted (exit 3 only with `--strict`). The quote must be in the cited paragraph: one a paragraph away is `NEAR: quote is in ¶P+1`, exit 3; `--tolerance N` restores the old slack. `facts add --book FILE` records the document (path, size, sha256 prefix) in a `doc` row and `check` reports `DOC MISMATCH` against another file; a missing `--book` exits 3. Blank `--text` is refused, a duplicate id is `BAD duplicate id`, and new ids are one past the highest id in any row, even one that does not parse. Reason: an independent check of 0.75.0; on six planted sets (20 findings, 10 planted errors each) the off-by-one paragraph citation went uncaught in every set (9/10), now 10/10 with no false alarms.
+- files: scripts/rw.py, references/distilling.md, tests/test_rw.py (five tests), version fields
+
+### C-20261216-1 · 2026-12-16 · `rw.py facts`: a findings file for long reads (0.75.0)
+- `rw.py facts add|supersede|retract|open|close|check|show FACTSFILE`: an append-only JSONL log of findings, each citing `§N ¶P`; a correction supersedes or retracts a row and never edits it; open questions are tracked and closed with an answer; `check --book FILE` resolves every active reference (section, paragraph, and a double-quoted span at that paragraph or the next) and exits 3 on a bad one; `show` prints only live findings and open questions. distilling.md gains the long-read rule; SKILL.md Step 6 points at it. Reason: harvest item 2610.13075 (LongHarness, adopt-partly): on long corpora agents drift, and the append-only and no-conclusion-state ablations lost 4 to 10 points. Written fresh from the paper's description.
+- files: scripts/rw.py, SKILL.md, references/distilling.md, tests/test_rw.py (two tests), version fields
+
+### C-20261213-1 · 2026-12-13 · browser-printed picture PDFs get the scan note; tesseract found in its Windows folder (0.74.0)
+- `info` counts words for the scan note without browser print furniture: lines of 15 words or fewer repeated (digits aside) on half the pages or more of a 3+ page file, page counts ("3 of 9"), date-times, and web addresses. `rw.py` looks for tesseract in `Program Files/Tesseract-OCR` and `%LOCALAPPDATA%/Programs/Tesseract-OCR`. SKILL.md names the winget install. Reason: L-091; Municode code articles printed from Chrome to PDF were pictures, `info` said "small enough to read whole", and the agent hand-rolled pdftoppm plus tesseract instead of `rw.py ocr`.
+- files: scripts/rw.py, SKILL.md, tests/test_rw.py (two tests), LEARNINGS.md, version fields
+ · 2026-12-03 · A MISSING quote takes its claim with it (0.73.1)
+- SKILL.md quoting step: dropping a MISSING quote is not enough; remove or re-support the claim it backed, or say the book does not state it. RESEARCH.md open question on `.srt`/`.vtt` cue times. Reason: harvest items alla-typed-rag (agentic_typed_rag_pydanticai, note: that source refuses the whole answer when a cited quote fails) and alla-mm-rag (multimodal_agentic_rag, note: no timestamp citations there; subtitle cue times are the one gap). Prose only, no script.
+- files: SKILL.md, RESEARCH.md, version fields
+
 ### C-20261203-3 · 2026-12-03 · `rw.py rank --sentences` shows the best existing sentence (0.73.0)
 - `rw.py rank FILE words --sentences [--context N]` ranks paragraphs by BM25 as `--paras` does, then picks each paragraph's highest-scoring sentence and prints it as printed between `>>` `<<` with N sentences either side (JSON: sentence, before, after, sentence_no). Reason: harvest item alla-needle (awesome-llm-apps Needle, adopt-partly): return the strongest existing sentence with its context, never generated text; the model-based meaning search was left out (stdlib, no keys). `--paras` cuts at 300 characters, so a matching sentence later in a long paragraph was hidden: on 6 auto-built cases from references/formats.md the top result showed the target sentence 0/6 times before, 5/6 after; held out (another plugin's method notes) 0/4 before, 3/4 after. Written fresh.
 - files: scripts/rw.py, SKILL.md, tests/test_rw.py (also moved the mid-file `__main__` block to the end), version fields

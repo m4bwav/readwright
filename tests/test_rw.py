@@ -3438,7 +3438,7 @@ class ImageAndSuperscript(unittest.TestCase):
 
     def test_both_plugin_manifests_agree_with_the_script(self):
         root = pathlib.Path(__file__).resolve().parent.parent
-        for m in ("plugin.json", ".claude-plugin/plugin.json"):
+        for m in ("plugin.json", ".claude-plugin/plugin.json", "directory/.claude-plugin/plugin.json"):
             self.assertEqual(json.loads((root / m).read_text(encoding="utf-8"))["version"], rw.VERSION, m)
 
 

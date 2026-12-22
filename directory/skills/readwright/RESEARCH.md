@@ -9,18 +9,21 @@ Topic: Reading text from ebook and document formats for AI agents: EPUB (W3C spe
 - **Outline first, then sections, is the right shape for agents.** One outline level is enough: arXiv 2607.17598 finds one level of disclosure beats raw navigation while a second routing level never helps (R-20261103-2). Anthropic's context-engineering guidance recommends just-in-time retrieval: keep light references (here, a toc with word counts) and let the agent fetch what it needs, over loading whole documents. Whole-book dumps (`epr -d`, `pandoc -t plain`) cost 150k to 300k tokens for a novel. Confident (R-20260929-4).
 - **EPUB is stable underneath.** EPUB 3.3 is a W3C Recommendation (the edition dated 13 January 2026); EPUB 3.4 is a Candidate Recommendation Draft (republished 2 November 2026 after the comment period; not yet Proposed Recommendation; charter runs to 5 February 2027) whose changes are media types (JPEG XL, AVIF, Opus), not the container. `META-INF/container.xml` names the package document; `mimetype` is the first, stored entry; the nav document has `properties="nav"`; the NCX is a legacy feature kept for EPUB 2 readers, and many books in the wild still rely on it (the smoke-test book does). Confident (R-20260929-1, R-20261103-1).
 - **DRM markers are well known and cheap to check.** EPUB: `encryption.xml` entries other than font obfuscation (`http://www.idpf.org/2008/embedding`, `http://ns.adobe.com/pdf/enc#RC`), plus `rights.xml` (Adobe ADEPT) or `license.lcpl` (Readium LCP). MOBI: record 0 offset 12, encryption type 1 or 2. KFX: the `\xeaDRMION\xee` signature. Treating font obfuscation as DRM is a known bug in other tools. Confident for EPUB and MOBI. The KFX container starts `CONT` then a two-byte little-endian version, checked on a real file (R-20260929-7); KFX DRM detection is still by the `DRMION` signature alone, never seen on a real file here (R-20260929-1, R-20260929-2, R-20260929-7).
-- **Converters are current and maintained** (checked 2026-11-03): calibre 9.17 (2026-10-23), pandoc 3.13 (2026-10-26; RTF `\uN` and ODT reader fixes), markitdown 0.1.9 (2026-10-21, reads EPUB), poppler 26.10.0 (2026-10-04, no pdftotext change), MuPDF 1.28.5 (distro packages, 2026-10), LibreOffice 26.8 (2026-08-26, point releases unchecked). Behaviour runs below were on the 2026-09-29 versions. calibre reads KFX only with the third-party KFX Input plugin (2.34.2 works with calibre 9.15; 9.17 unchecked). winget's poppler (25.07) and mutool (1.23.0) packages lag those releases. Every route was run on real files with the versions in R-20260929-8. Confident (R-20260929-3, R-20260929-7, R-20260929-8, R-20261103-1).
+- **Converters are current and maintained** (checked 2026-12-18): calibre 9.20 (2026-12-04; 9.18 and 9.19 add editor accessibility and grammar tools, no input-format change), pandoc 3.15 (2026-12-17; 3.14 and 3.15 fix DOCX reader content loss: `customXml`, bidi and ruby runs; and an RTF `\sbasedon` infinite loop), markitdown 0.1.9 (2026-10-21, reads EPUB), poppler 26.10.0 (2026-10-04, no pdftotext change), MuPDF 1.28.5 (distro packages, 2026-10), LibreOffice 26.8 (2026-08-26, point releases unchecked). Behaviour runs below were on the 2026-09-29 versions. calibre reads KFX only with the third-party KFX Input plugin (2.34.2 works with calibre 9.15; 9.17 unchecked). winget's poppler (25.07) and mutool (1.23.0) packages lag those releases. Every route was run on real files with the versions in R-20260929-8. Confident (R-20260929-3, R-20260929-7, R-20260929-8, R-20261103-1).
 - **What each converter does on real files differs from its feature list.** pandoc reads EPUB, DOCX, ODT, FB2 and RTF, and refuses PDF and the legacy Office formats. markitdown needs extras for most formats, returns RTF unchanged and takes 26 s on a 371-page PDF. calibre's FB2 and PDB writers drop the chapter outline. `mutool show outline` nests with tabs. Confident for the versions tested (R-20260929-9).
 - **Tooling landscape.** Whole-file converters dominate (markitdown, docling, pandoc). Section-aware readers exist mostly as EPUB-only MCP servers (onebirdrocks/ebook-mcp, kajuberdut/epub-mcp, joshstrange/bookorbit-mcp) and an epub skill. None found covers EPUB, Office, ODF, FB2, RTF and email behind one outline-read-search interface with no dependencies, which is readwright's niche. epr (MIT) and its successor epy (GPL-3.0) are dormant human readers. Fairly confident; the tooling track should re-check each refresh (R-20260929-5).
 - **The formats readwright parses itself are frozen or slow.** RTF 1.9.1 (2008, no further updates planned), FB2 2.x, ODF 1.4 (OASIS Standard 2025-12-03), OOXML. Their risk is odd files in the wild, not spec change. Confident (R-20260929-6).
 
 ## Open questions
 
+- 2026-12-03 (harvest alla-mm-rag, awesome-llm-apps multimodal_agentic_rag, Apache-2.0): should `rw.py read` and `rw.py quotes` read cue times in `.srt`/`.vtt` subtitle files and give `hh:mm:ss` locations? Today a quote from a local transcript is placed by paragraph only; fetchwright already links YouTube transcript paragraphs by `&t=`. Build it when someone brings a local transcript.
+- 2026-12-03 (harvest alla-typed-rag, awesome-llm-apps agentic_typed_rag_pydanticai, Apache-2.0): that source turns a whole answer into a refusal when any cited quote is not found verbatim. Adopted as one SKILL.md rule: a MISSING quote means the claim it backed is removed, re-supported, or stated as not in the book.
+
 - `mutool show FILE outline` output on MuPDF 1.24 to 1.28 (1.28.5 is current): checked on 1.23.0 and 1.23.10 only (L-005).
 - Whether pdftotext's new `-remove-hyphens` (poppler 26.05) should be used by default for PDFs of prose; the winget poppler (25.07) does not have it yet.
 - What a DRM-protected KFX looks like on disk: the `DRMION` check has only been read in source code, never matched on a file.
-- Whether KFX Input 2.34.2 still works on calibre 9.17.
-- What the EPUB 3.4 CRD of 2026-11-02 changed, and when Proposed Recommendation is planned.
+- Whether KFX Input 2.34.2 still works on calibre 9.17 to 9.20.
+- What the EPUB 3.4 CRD of 2026-11-02 changed, and when Proposed Recommendation is planned (still a CRD on 2026-12-18).
 - Whether rw.py's RTF parser handles `\uN` followed by the `\ucN` skip count the way pandoc 3.13 now does.
 
 ## Search plan
@@ -57,6 +60,20 @@ Testing (how work on this subject is verified, and how skills for it are tuned):
 Best sources (primary first): the W3C EPUB specs, the MobileRead wiki for MOBI and FB2, the Microsoft RTF 1.9.1 spec, OASIS ODF, the release pages of calibre, pandoc, markitdown, poppler, MuPDF and LibreOffice, the GitHub API for repository status. Noisy: SEO "best ebook converter" lists, DRM-removal forums (used only to learn what DRM looks like, never how to remove it).
 
 ## Findings log
+
+### R-20261218-1 · 2026-12-18 · Converter point releases; EPUB 3.4 still a CRD; tooling, practice, testing quiet
+- Summary: calibre 9.18 (6 Nov), 9.19 (21 Nov) and 9.20 (4 Dec): editor accessibility tool, grammar checking, KOReader sync and OPDS 2.0 in the content server, page-turn animation; no input-format change. pandoc 3.14 (12 Nov) and 3.15 (17 Dec): DOCX reader keeps `customXml`, `w:dir`/`w:bdo`/`w:ruby` content and reports skipped content; RTF reader no longer loops on cyclic `\sbasedon`; ODT `styles` extension. EPUB 3.4 has no Proposed Recommendation yet. Tooling: more EPUB-only MCP readers (mcp-ebook-read for Codex and Claude Code, donghch/mcp-epub-reader, the Rust `ebook` crate's MCP server); none spans Office, ODF, FB2, RTF and email, so the niche holds (note). Practice and testing: nothing new.
+- Track: subject, tooling, practice, testing
+- Sources: https://calibre-ebook.com/whats-new ; https://github.com/jgm/pandoc/releases ; https://www.w3.org/TR/epub-34/ ; https://pypi.org/project/mcp-ebook-read/ ; https://glama.ai/mcp/servers/donghch/mcp-epub-reader
+- Magnitude: 0.15 (version facts in Current understanding)
+- Applied: C-20261218-1
+
+### R-20261216-1 · 2026-12-16 · Question-driven second pass over parts (arXiv:2609.06702, PARSER)
+- Summary: PARSER reads a long document as parts and sends the same question to every part, then a lead reads what came back and asks follow-up questions instead of merging summaries. In the paper's frozen-reader ablation, reading 4K chunks one by one beat both 128K windows and a single reader over the whole document. Its trained lead does not carry over; the training-free half does. For readwright this fits quote hunts: after the outline-then-section pass, a second pass can put one focused question to each part and have the caller ask the next one, with no reduce step. No code now. The local route for that pass is local-delegate's `delegate.py extract` (one query per chunk, evidence lines or NONE; m4bwav/local-delegate PR #41, #42).
+- Track: practice
+- Sources: https://arxiv.org/abs/2609.06702, https://github.com/m4bwav/local-delegate/pull/41
+- Magnitude: 0.1
+- applied: note (RESEARCH.md only)
 
 ### R-20261103-2 · 2026-11-03 · Progressive disclosure: one level helps, a second does not; tooling quiet
 - Summary: arXiv 2607.17598 (InfiniteBench, three harnesses, three model families): one level of disclosure beats raw navigation across many books and helps little when the harness already retrieves well; a second routing level never helps and can hurt ("buys context, not intelligence"). Supports readwright's flat toc-then-section shape. Tooling: ebook-rs (Rust crate 0.16.4) ships an EPUB-only MCP server with get_toc and validate_epub; the MCP registry adds EPUBCheck and EPUB lint/translate servers, none for sectioned multi-format reading; onebirdrocks/ebook-mcp inactive. Testing: nothing new (olmOCR-Bench still PDF-only); EPUBCheck added to the plan as a fixture validator.
@@ -136,3 +153,27 @@ Newest first. One entry per material finding; a quiet refresh gets one entry say
 - Sources: https://www.w3.org/TR/epub-33/, https://www.w3.org/TR/2026/CR-epub-34-20260721/, https://www.w3.org/news/2026/w3c-invites-implementations-of-epub-3-4-epub-reading-systems-3-4-and-epub-accessibility-1-2/, https://readium.org/lcp-specs/releases/lcp/latest, https://github.com/readium/readium-js/issues/66
 - Magnitude: n/a (initial)
 - Applied: C-20260929-1 (load_epub, epub_drm, nav_entries, ncx_entries)
+
+### R-20261217-1 · 2026-12-17 · Library-scale reading: rank across several books
+- Summary: arXiv 2607.17598 finds a flat index-then-read pattern works on one long document (what toc/read/grep/rank already do) but raw navigation degrades across a library of documents. Seed: `rank` over several files at once. Test before building: 10 questions over a folder of 5+ ebooks, calls and tokens to reach the right section, per-file rank vs cross-file rank.
+- Track: subject
+- Sources: https://arxiv.org/abs/2607.17598
+- Magnitude: minor (backlog seed)
+- Applied: none
+
+### R-20261217-2 · 2026-12-17 · Replay ranked evidence just before the answer
+- Summary: ReContext (arXiv 2607.02509) improves long-context answers without training by gathering query-relevant evidence and replaying it after the full context, right before the question. For readwright: after `rank --sentences`, quote the top sentences again just before answering instead of relying on the model finding them in a long read. Its evidence selection uses attention weights, which local models do not expose; a text-only test on a 6.8K-token file hit the ceiling (8 of 8 every placement), so test on a long, hard book before making it a rule.
+- Track: practice
+- Sources: https://arxiv.org/abs/2607.02509
+- Magnitude: minor (note)
+
+### R-20261221-1 · 2026-12-21 · Unlimited-OCR-2 against PaddleOCR on scanned book pages
+- Summary: both engines read English Wikisource pages whose text people had validated. While building, 9 pages: Unlimited-OCR-2 7.3% word errors (281 of 3,826), PaddleOCR 14.5% (554 of 3,826). Held out, 8 pages from other works through `rw.py ocr`: 5.1% (194 of 3,827) against 55.8% (2,135 of 3,827), words present 95.3% against 89.6%. The gap is reading order: PaddleOCR returns lines by height, so two columns come out interleaved. Hardest for both: a 1750s book and a 1731 magazine with long s (14.4% and 11.8% for Unlimited-OCR-2).
+- Without `no_repeat_ngram_size=35, ngram_window=128` the model looped on a contents page with dot leaders (92.2% word errors, 395 s); with them 3.8% in 79 s.
+- Safety: the model needs `trust_remote_code`; its files were read first. Its own `save_results` path calls `eval()` on model output, so the helper keeps that off.
+- Cost: 7.6 GB of video memory at peak; 34 to 109 s a page on an RTX 5060 Ti. PaddleOCR on the CPU of the same machine: 40 to 100 s a page with oneDNN off.
+- Open: ordering PaddleOCR's lines by column before joining them would close most of the gap without a GPU.
+- Track: subject
+- Sources: https://huggingface.co/baidu/Unlimited-OCR-2, https://en.wikisource.org/wiki/Category:Validated
+- Magnitude: moderate (new optional engine)
+- Applied: scripts/rw.py, references/formats.md, SKILL.md (C-20261221-1)

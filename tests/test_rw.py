@@ -3863,6 +3863,31 @@ class PaddleEngineTest(unittest.TestCase):
                "<BLOCK>text[1, 2, 3, 4][5, 6, 7, 8]<FORK>one [sic] line\nand <the> next\n<BLOCK>image[1, 2, 3, 4]<FORK>\n")
         self.assertEqual(rw.unlimited_text(raw), "TABLES.\n\nII. TITLES.\n\none [sic] line\nand <the> next")
 
+    def test_unlimited_merge_table_and_printed_brackets(self):
+        raw = ("<PAGE><BLOCK>text[1, 2, 3, 4]<FORK>Circle of Zwickau, Sax-\n<MERGE>\n<BLOCK>text[5, 6, 7, 8]<FORK>ony, Germany\n"
+               "<BLOCK>page-number [1, 2, 3, 4] <FORK>12\n<BLOCK>text[1, 2, 3, 4]<FORK>f <| g |> h\n"
+               "<BLOCK>table[1, 2, 3, 4]<FORK><table><tr><td>a</td><td>b &amp; c</td></tr><tr><td>1</td><td>2</td></tr></table>")
+        self.assertEqual(rw.unlimited_text(raw),
+                         "Circle of Zwickau, Sax-\nony, Germany\n\n12\n\nf <| g |> h\n\na | b & c\n1 | 2")
+
+    def test_unusable_ocr_variable_is_reported(self):
+        with unittest.mock.patch.dict(os.environ, {"READWRIGHT_UNLIMITED_PYTHON": "python", "READWRIGHT_UNLIMITED_MODEL": "",
+                                                   "READWRIGHT_PADDLE_PYTHON": "Z:/none/python.exe", "RW_HIDE_TOOLS": ""}):
+            self.assertEqual(len(rw.ocr_setting_warnings()), 2)
+        with unittest.mock.patch.dict(os.environ, {"READWRIGHT_UNLIMITED_PYTHON": "", "READWRIGHT_UNLIMITED_MODEL": "",
+                                                   "READWRIGHT_PADDLE_PYTHON": ""}):
+            self.assertEqual(rw.ocr_setting_warnings(), [])
+
+    def test_unlimited_failure_names_the_way_out(self):
+        with tempfile.TemporaryDirectory() as d:
+            Path(d, "config.json").write_text("{}")
+            ok = subprocess.CompletedProcess([], 0, b"", b"")
+            env = {"READWRIGHT_UNLIMITED_PYTHON": sys.executable, "READWRIGHT_UNLIMITED_MODEL": d}
+            with unittest.mock.patch.dict(os.environ, env), unittest.mock.patch.object(rw, "find_tool", return_value="x"), \
+                    unittest.mock.patch.object(rw, "run", side_effect=[ok, rw.RWError("python.exe took longer than 25 s")]):
+                with self.assertRaisesRegex(rw.RWError, "Unlimited-OCR-2 failed: .*RW_HIDE_TOOLS=unlimited"):
+                    rw.ocr_pages("x.pdf", 1, 1, 200, "unlimited")
+
     def test_unlimited_helper(self):
         compile(rw.UNLIMITED_OCR_PY, "unlimited_ocr.py", "exec")
         self.assertIn("save_results=False", rw.UNLIMITED_OCR_PY)

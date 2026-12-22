@@ -6,6 +6,14 @@ Write an entry the moment a real signal happens: a user correction, the same err
 
 ## Active
 
+### L-093 · 2026-12-22 · `sign-as-page-break`: count the pages before trusting a page number
+- Trigger: a finance textbook's printed page numbers came out 38 behind the PDF's, while the pages themselves said 33. Its beta sign is stored as the page-break character, so 16 pages too many shifted everything after the first one.
+- Hypothesis: `pdftotext` passes control characters through, and the splitter took the page break as the one character no document would print.
+- Rule: a split into pages is checked against the PDF's own page count, and `info` reports a mismatch. When a cited page number and the page disagree, compare those two counts first. Fixed in 0.76.1 with two tests.
+- Evidence: C-20261222-1 (3 of 112 PDFs hit; Xpdf 4.06 prints the sign, Poppler 25.07 drops it).
+- Scope: skill
+- Status: active · helpful 1 · harmful 0 · last_confirmed 2026-12-22
+
 ### L-092 · 2026-12-21 · `book-run-defects`: every new publisher brings one new defect, and they fall into four kinds
 - Trigger: sixteen defects met while reading real books between 2026-11-07 and 2026-11-15, each fixed in rw.py (L-074 to L-090, now in the archive with their books and versions).
 - Hypothesis: the text layer, the outline and the layout come from different tools at each publisher, so a parser tuned on one book meets a new convention on the next. The output looks finished while part of the book is missing.

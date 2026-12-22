@@ -737,6 +737,11 @@ class TestFormats(Base):
         if "\ufffd" in rw.render_paras(doc.sections[0].paras):
             self.assertIn("3 signs", cli("info", p)[1])
 
+    def test_dot_leaders_are_not_lost_signs(self):   # L-093: one contents page of U+FFFD dots read as 34,116 lost signs
+        dots = "\ufffd" * 60
+        self.assertEqual(rw.lost_signs([f"Preface {dots} vii\nOne {dots} 1", "x \ufffd 0.5, \ufffd\ufffd 2", "\ufffd"]), [2, 2, 2, 3])
+        self.assertEqual(rw.lost_signs(["", dots, "plain"]), [])
+
     @unittest.skipUnless(rw.tools()["pdftotext"] or rw.tools()["mutool"], "no pdftotext or mutool")
     def test_scanned_pdf_says_so(self):   # L-011: page images gave `words: 0` and no hint
         p = self.f("plates.pdf")

@@ -3010,6 +3010,11 @@ def mend_page_breaks(tmp: Path, cmd: list, pages) -> None:
         other.unlink(missing_ok=True)
 
 
+def lost_signs(pages: list) -> list:
+    """The page of every U+FFFD: a sign the fonts give no letter. Runs of three or more are the dots of a contents page."""
+    return [n for n, p in enumerate(pages, 1) for run_ in re.findall("\ufffd+", p) if len(run_) < 3 for _ in run_]
+
+
 def load_pdf(path) -> Doc:
     doc = Doc(path, "pdf")
     tl = tools()
@@ -3067,7 +3072,7 @@ def load_pdf(path) -> Doc:
             doc.notes.append(gap)
     elif str(doc.meta.get("pages")).isdigit() and len(pages) > int(doc.meta["pages"]):
         doc.notes.append(f"the text splits into {len(pages)} pages and the PDF has {doc.meta['pages']}: page numbers are off")
-    lost = [n for n, p in enumerate(pages, 1) for _ in range(p.count("\ufffd"))]
+    lost = lost_signs(pages)
     if lost:
         doc.notes.append(f"{len(lost)} sign{'s have' if len(lost) > 1 else ' has'} no letter in this PDF's fonts and "
                          f"show{'' if len(lost) > 1 else 's'} as \ufffd (first on PDF page {lost[0]}): look at the page "

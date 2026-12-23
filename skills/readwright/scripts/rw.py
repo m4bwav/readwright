@@ -6292,10 +6292,15 @@ RANK_STOP = set("a an and are as at be but by for from has have how i if in into
                 "there these they this to was were what when where which who why will with you your".split())
 
 
+# C#, F#, C++ (C++17 too): the sign is the name. Without it one letter is left, and one letter is dropped as noise.
+# harvestwright: sickn33-agentic-awesome-skills https://github.com/sickn33/agentic-awesome-skills tier - 2026-12-23
+SIGN_NAME = re.compile(r"(?<![^\W_])[a-z](?:\+\+|#)(?![^\W\d_]|[+#])")
+
+
 def rank_terms(text: str) -> list:
     """Lowercased words with stop words dropped and a light suffix strip, so 'shingles' meets 'shingle'.
-    Plain suffix rules, not Porter: a query and a book stemmed the same way is all ranking needs."""
-    out = []
+    Plain suffix rules, not Porter: a query and a book stemmed the same way is all ranking needs. C#, F# and C++ keep their sign."""
+    out = SIGN_NAME.findall(text.lower())
     for w in re.findall(r"[a-z0-9]+", text.lower()):
         if w in RANK_STOP or len(w) < 2:
             continue

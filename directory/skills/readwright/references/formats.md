@@ -18,7 +18,7 @@ Encoding: non-ASCII bytes that are valid UTF-8 are read as UTF-8 whatever a meta
 | PPTX | one per slide, in presentation order | title placeholder as the title; speaker notes as a `Notes:` paragraph |
 | XLSX | one per sheet | cells as TSV; shared and inline strings, booleans; cells with a date or time number format as ISO dates and times (1900 and 1904 date systems), other numbers raw |
 | FB2 | every `section` with its title, nested | notes bodies (`body name="notes"`) come after the main text; binary images skipped |
-| HTML, XHTML | h1 to h3 | script, style, nav, svg and forms skipped; `<title>`, `lang` and `meta name="author"` as metadata |
+| HTML, XHTML | h1 to h3 | script, style, nav, svg and form controls skipped; a button that is a whole heading or holds one is read (accordion questions); the permalink sign beside a heading is dropped; `<title>`, `lang` and `meta name="author"` as metadata |
 | TXT | lines like `CHAPTER 12`, `Part Two`, `Prologue` standing alone, also inside brackets (`Chapter I.]`, the end of a Project Gutenberg illustration caption) or with the numeral glued on (`CHAPTERXXVII`); Project Gutenberg's `*** START OF` and `*** END OF` lines, so the licence is its own section | otherwise parts of about 3,000 words |
 | Markdown, reStructuredText | `#` headings, setext and RST underlines; with no heading at all, CHAPTER lines as in TXT | fenced code kept as one block |
 | RTF | CHAPTER-style paragraphs, else parts | code page from `\ansicpg`, `\'hh`, `\uN` with `\ucN`, `\info` title and author; destinations (`\*`, font and colour tables, pictures, headers, footnotes) skipped |

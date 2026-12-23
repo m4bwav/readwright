@@ -1007,6 +1007,16 @@ class TestFormats(Base):
         self.assertEqual(rw.rank_terms("page pages uses use"), ["pag", "pag", "use", "use"])
         self.assertEqual(rw.rank_terms("class"), ["class"])
 
+    def test_rank_finds_languages_named_by_a_letter_and_a_sign(self):
+        p = self.f("langs.md")
+        p.write_text("# Drives\n\nThe C: drive, plan C and a C major scale. Room #42 is on floor 7.\n\n"
+                     "# Dotnet\n\nC# delegates and events. Write C#, not VB.\n\n# Native\n\nTemplates in C++17 and (C++).\n", encoding="utf-8")
+        for query, title in (("C#", "Dotnet"), ("c++", "Native")):
+            code, out, _ = cli("rank", p, query, "--json")
+            self.assertEqual((code, [r["title"] for r in json.loads(out)["results"]]), (0, [title]), query)
+        self.assertEqual(cli("rank", p, "F#")[0], 1)
+        self.assertEqual(rw.rank_terms("PR#12, a#b, x+y, step #3"), ["pr", "12", "step"])
+
     def test_grep_with_swapped_arguments_says_file_first(self):
         p = self.f("t.md")
         p.write_text("# One\n\nchampion list\n", encoding="utf-8")

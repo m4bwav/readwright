@@ -35,7 +35,7 @@ Every change to [SKILL.md](SKILL.md) and its companions, newest first, each with
 ### C-20261213-1 · 2026-12-13 · browser-printed picture PDFs get the scan note; tesseract found in its Windows folder (0.74.0)
 - `info` counts words for the scan note without browser print furniture: lines of 15 words or fewer repeated (digits aside) on half the pages or more of a 3+ page file, page counts ("3 of 9"), date-times, and web addresses. `rw.py` looks for tesseract in `Program Files/Tesseract-OCR` and `%LOCALAPPDATA%/Programs/Tesseract-OCR`. SKILL.md names the winget install. Reason: L-091; Municode code articles printed from Chrome to PDF were pictures, `info` said "small enough to read whole", and the agent hand-rolled pdftoppm plus tesseract instead of `rw.py ocr`.
 - files: scripts/rw.py, SKILL.md, tests/test_rw.py (two tests), LEARNINGS.md, version fields
- · 2026-12-03 · A MISSING quote takes its claim with it (0.73.1)
+### C-20261203-4 · 2026-12-03 · A MISSING quote takes its claim with it (0.73.1)
 - SKILL.md quoting step: dropping a MISSING quote is not enough; remove or re-support the claim it backed, or say the book does not state it. RESEARCH.md open question on `.srt`/`.vtt` cue times. Reason: harvest items alla-typed-rag (agentic_typed_rag_pydanticai, note: that source refuses the whole answer when a cited quote fails) and alla-mm-rag (multimodal_agentic_rag, note: no timestamp citations there; subtitle cue times are the one gap). Prose only, no script.
 - files: SKILL.md, RESEARCH.md, version fields
 
@@ -258,7 +258,7 @@ because: L-058
 files: scripts/rw.py (title_repeated_notes, load, back_matter_start), tests, SKILL.md (Distilling a book). Three or more trailing sections repeating an earlier title at under half its words become `Notes: Chapter N`, and `rank --body` treats them as back matter. Section numbers do not change. Tried on one EPUB.
 
 ### C-20261106-2 · 2026-11-06 · read --drop-images; a tip for rule books
-because: user request (every book run adds to readwright); Typography for Lawyers run, everscout T-20261106-2
+because: user request (every book run adds to readwright); Typography for Lawyers run, everscout-library:T-20261106-2
 files: scripts/rw.py (read), SKILL.md (Distilling a book), tests. Figure-heavy sections carried many bare image marker lines. The flag removes them and keeps `[image: ALT]`.
 
 ### C-20261105-8 · 2026-11-05 · grep matches typographic hyphens and apostrophes

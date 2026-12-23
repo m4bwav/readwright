@@ -473,6 +473,10 @@ SKIP = {"script", "style", "noscript", "template", "svg", "math", "head", "objec
 
 
 MONO_TAGS = {"tt", "code", "kbd", "samp"}
+HEADINGS = {"h1", "h2", "h3", "h4", "h5", "h6"}
+# the link a web page sets beside a heading to its own address: ¶ # § or a link sign, alone in the <a>
+# harvestwright: firecrawl https://github.com/firecrawl/firecrawl tier - 2026-12-23 (heading buttons and permalinks)
+PERMALINK = re.compile(r"[\s\u200b-\u200d\u2060\ufeff\ufe0e\ufe0f]*[¶#§⚓⛓🔗]?[\s\u200b-\u200d\u2060\ufeff\ufe0e\ufe0f]*")
 
 
 class HTMLText(HTMLParser):
@@ -506,6 +510,11 @@ class HTMLText(HTMLParser):
         self.mono = 0      # inside <tt>, <code>, <kbd> or <samp>
         self.mono_n = 0    # letters of this block set in monospace
         self.text_n = 0    # letters of this block
+        self.button = None      # text of the <button> open inside this heading
+        self.said = ""          # text of the buttons closed inside this heading
+        self.wrapped = False    # inside a <button> that is skipped, so a heading in it can still be read
+        self.perma = None       # where the text of an <a href="#x"> in a heading or <dt> starts in buf
+        self.head = False       # inside a heading or <dt>
 
     def flush(self):
         if self.cells is not None:   # inside a table row: blocks within a cell only add a space
@@ -513,6 +522,9 @@ class HTMLText(HTMLParser):
             return
         raw = "".join(self.buf)
         self.buf = []
+        if self.said and not clean(raw):   # an accordion sets the whole question as a button
+            raw = self.said
+        self.said, self.perma = "", None
         # a block set wholly in monospace, inside a blockquote or broken into lines, is a listing: calibre turns a
         # Kindle book's <pre> into <blockquote><tt>..</tt><br/><tt>..</tt></blockquote> (Lanham run, 2026-11-07)
         mono = not self.pre and self.text_n and self.mono_n == self.text_n and (self.quote or "\x01" in raw)
@@ -559,10 +571,17 @@ class HTMLText(HTMLParser):
         if tag == "math" and not self.skip:   # MathML is skipped; say so, with its alttext when it has one
             alt = clean(a.get("alttext") or "")
             self.buf.append(f" [math: {alt}] " if alt else " [math omitted] ")
+        if self.wrapped and self.skip == 1 and tag in HEADINGS:   # <button><h3>Question</h3></button>
+            self.skip = 0
+        elif tag == "button" and not self.skip:
+            if self.head and self.cells is None:
+                self.button = []
+                return
+            self.wrapped = True
         if tag in SKIP:
             self.skip += 1
             return
-        if self.skip:
+        if self.skip or self.button is not None:
             return
         for key in ("id", "name"):
             if a.get(key) and (key == "id" or tag == "a"):
@@ -585,6 +604,7 @@ class HTMLText(HTMLParser):
             self.sup += 1
         if tag == "a":
             self._a = [a.get("href") or "", [], self.depth]
+            self.perma = len(self.buf) if self.head and not self.sup and "#" in self._a[0] else None
             kinds = f"{a.get('role') or ''} {a.get('epub:type') or ''}"
             if "noteref" in kinds or (self.sup and "#" in (a.get("href") or "")):
                 self.noteref += 1
@@ -625,7 +645,9 @@ class HTMLText(HTMLParser):
         if tag in BLOCK:
             self.flush()
             self.blockid = a.get("id") or ""
-            if tag in ("h1", "h2", "h3", "h4", "h5", "h6"):
+            if tag in HEADINGS or tag in ("dt", "dd"):   # </dt> may be left out
+                self.head = tag != "dd"
+            if tag in HEADINGS:
                 self.kind, self.level = "h", int(tag[1])
             elif tag == "li":
                 self.kind = "li"
@@ -643,10 +665,22 @@ class HTMLText(HTMLParser):
             self.depth = max(0, self.depth - 1)
         if tag == "title":
             self.in_title = False
+        if tag == "button" and self.button is not None:
+            self.said = f"{self.said} {''.join(self.button)}"
+            self.button = None
+            return
+        if tag == "button" and not self.skip:   # the heading that opened the button up again left it unskipped
+            self.wrapped = False
+            return
         if tag in SKIP:
             self.skip = max(0, self.skip - 1)
+            self.wrapped = self.wrapped and tag != "button"
             return
         if self.skip:
+            return
+        if tag in HEADINGS and self.button is not None:   # a button never closed ends with its heading
+            self.said, self.button = f"{self.said} {''.join(self.button)}", None
+        if self.button is not None:
             return
         if tag in MONO_TAGS and self.mono:
             self.mono -= 1
@@ -667,6 +701,10 @@ class HTMLText(HTMLParser):
             self.sup = max(0, self.sup - 1)
         if tag == "a" and self.noteref:
             self.noteref -= 1
+        if tag == "a" and self.perma is not None:
+            if PERMALINK.fullmatch("".join(self.buf[self.perma:])):
+                self.buf[self.perma:] = [" "]
+            self.perma = None
         if tag == "a" and self._a is not None:
             self.links.append((self._a[0], clean("".join(self._a[1])), self._a[2]))
             if self._a[0].startswith("#"):
@@ -695,6 +733,10 @@ class HTMLText(HTMLParser):
                     self.row_pres.append(t)
                 self.buf = [self.cell_lead]
             self.flush()
+            if tag in HEADINGS or tag == "dt":
+                self.head = False
+                if self.wrapped and tag in HEADINGS:
+                    self.skip = 1
             if tag == "pre":
                 self.pre = max(0, self.pre - 1)
             elif tag == "blockquote":
@@ -705,6 +747,9 @@ class HTMLText(HTMLParser):
             self.title += data
             return
         if self.skip:
+            return
+        if self.button is not None:
+            self.button.append(data)
             return
         if data.strip():
             lead = data[:len(data) - len(data.lstrip())]
@@ -730,6 +775,8 @@ class HTMLText(HTMLParser):
 
     def close(self):
         super().close()
+        if self.button is not None:
+            self.handle_endtag("button")
         if self.cells is not None:
             self.handle_endtag("tr")
         self.flush()

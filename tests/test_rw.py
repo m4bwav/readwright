@@ -626,6 +626,35 @@ class TestFormats(Base):
         self.assertIn("x2;", text)
         self.assertIn("see[7].", text)
 
+    def heads(self, html):
+        return [(p.kind, p.text) for p in rw.html_paras(html).paras]
+
+    # harvestwright: firecrawl https://github.com/firecrawl/firecrawl tier - 2026-12-23 (the next three tests)
+    def test_question_set_as_a_button_is_the_heading(self):
+        # accordions (Bootstrap, W3C ARIA patterns): the answer printed without its question
+        self.assertEqual(self.heads('<h2>Care</h2><h3><button aria-expanded="false"><span>How long</span> does it take?<svg><title>v</title></svg>'
+                                    '</button></h3><div hidden><p>Twenty minutes.</p></div><p>End.</p>'),
+                         [("h", "Care"), ("h", "How long does it take?"), ("p", "Twenty minutes."), ("p", "End.")])
+        self.assertEqual(self.heads("<button class='q'><h3>Can I use lemon?</h3> <span>open</span></button><p>Yes.</p><button>Share</button><p>End.</p>"),
+                         [("h", "Can I use lemon?"), ("p", "Yes."), ("p", "End.")])
+        self.assertEqual(self.heads("<dl><dt><button>Is it loud?</button><dd>No. <button>Vote</button></dl><p>End.</p>"),
+                         [("p", "Is it loud?"), ("p", "No."), ("p", "End.")])
+
+    def test_button_beside_heading_text_stays_out(self):
+        self.assertEqual(self.heads("<h2>Setup <button>Copy link</button></h2><p>One.</p><h2><button>Next</h2><p>Two.</p>"),
+                         [("h", "Setup"), ("p", "One."), ("h", "Next"), ("p", "Two.")])
+        self.assertEqual(self.heads("<button>Menu</button><p>One.</p><button><svg></svg></button><p>Two.</p>"), [("p", "One."), ("p", "Two.")])
+
+    def test_permalink_sign_beside_a_heading_is_dropped(self):
+        # Sphinx, MkDocs and VuePress: "Descaling¶" in every heading and API entry
+        self.assertEqual(self.heads('<h2>Descaling<a class="headerlink" href="#d" title="Link to this heading">¶</a></h2>'
+                                    '<h2><a href="#p">#</a> Parts</h2><dl><dt>boil(<i>t</i>)<a href="#boil">¶</a></dt><dd>Heats.</dd></dl>'),
+                         [("h", "Descaling"), ("h", "Parts"), ("p", "boil(t)"), ("p", "Heats.")])
+        # a link that is the title (mdBook), a sign that is text, a note mark, and a sign in running text all stay
+        self.assertEqual(self.heads('<h2><a href="#x">Data Types</a></h2><h2>Learning C#</h2><h2>Tides<sup><a href="#n1">§</a></sup></h2>'
+                                    '<p>See <a href="#s3">§</a> above.</p>'),
+                         [("h", "Data Types"), ("h", "Learning C#"), ("h", "Tides[§]"), ("p", "See § above.")])
+
     def test_outline_alias(self):
         # the skills say "outline"; a reader agent's first call was rw.py outline
         p = self.f("lamps.html")

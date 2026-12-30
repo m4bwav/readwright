@@ -644,6 +644,19 @@ class TestFormats(Base):
         return [(p.kind, p.text) for p in rw.html_paras(html).paras]
 
     # harvestwright: firecrawl https://github.com/firecrawl/firecrawl tier - 2026-12-23 (the next three tests)
+    def test_an_element_left_open_does_not_hide_the_rest(self):   # a page that opens four <nav> and closes one printed nothing
+        for open_, left in (("<div><nav><ul><li>Home</li></ul><div>Menu</div></div>", []),
+                            ("<p>Save <button>Share</p>", ["Save"]),
+                            ("<table><tr><td>Fee <svg><path d='M0'/></td><td>$85</td></tr></table>", ["Fee\t$85"])):
+            h = rw.html_paras(f"<body>{open_}<h1>Title</h1><p>Body text.</p></body>")
+            self.assertEqual([p.text for p in h.paras], left + ["Title", "Body text."])
+        h = rw.html_paras("<nav><a>Home</a></span> <div>Menu</div></nav><p>Body text.</p>")   # a stray </span> ends nothing
+        self.assertEqual([p.text for p in h.paras], ["Body text."])
+
+    def test_head_may_leave_out_its_end_tag(self):
+        h = rw.html_paras("<html><head><title>T</title><style>p {}</style><body><p>Hello.</p></body></html>")
+        self.assertEqual((h.title, [p.text for p in h.paras]), ("T", ["Hello."]))
+
     def test_question_set_as_a_button_is_the_heading(self):
         # accordions (Bootstrap, W3C ARIA patterns): the answer printed without its question
         self.assertEqual(self.heads('<h2>Care</h2><h3><button aria-expanded="false"><span>How long</span> does it take?<svg><title>v</title></svg>'
@@ -1025,6 +1038,22 @@ class TestFormats(Base):
         self.assertEqual((r["sentence"], r["before"], r["after"]), ("The refund window closes after thirty days.", "", ""))
         self.assertIn(r["sentence"], p.read_text(encoding="utf-8"))
         self.assertEqual(rw.split_sentences('He said "Go." Then 3 left! ok? Fine'), ['He said "Go."', "Then 3 left! ok?", "Fine"])
+
+    def test_rank_prints_what_follows_a_short_hit(self):   # the query matches the heading or the label; the answer is the line below it
+        p = self.f("pool.md")
+        p.write_text("# Pool\n\nOpening hours\n\nMay to June\n\n9 am to 6 pm, closed on Mondays and holidays\n\nBring your own towel and a lock.\n\n"
+                     "The pool keeps shorter opening hours when a school has booked all of the lanes for its swimming lessons.\n\n"
+                     "# Opening\n\nThe cafe opens at noon.\n", encoding="utf-8")
+        code, out, _ = cli("rank", p, "opening", "hours", "--paras", "--section", "1")
+        self.assertEqual(code, 0)
+        self.assertIn("Opening hours\n       + May to June\n       + 9 am to 6 pm, closed on Mondays and holidays\n", out)
+        self.assertNotIn("towel", out)   # 15 words are reached above it
+        r = json.loads(cli("rank", p, "opening", "hours", "--sentences", "--json")[1])["results"]
+        self.assertEqual([(x["words"], x["below"]) for x in r], [(2, ["May to June", "9 am to 6 pm, closed on Mondays and holidays"]),
+                                                                 (19, []), (1, ["The cafe opens at noon."])])   # it stops where the section ends
+        out = cli("rank", p, "opening", "hours", "Mondays", "--paras")[1]
+        self.assertEqual(out.count("closed on Mondays and holidays"), 1, out)   # printed below a hit or as a hit, not both
+        self.assertNotIn("       + ", cli("rank", p, "opening", "hours", "--paras", "--below", "0")[1])
 
     def test_rank_body_leaves_out_notes_and_bibliography(self):
         p = self.f("hist.md")

@@ -515,6 +515,7 @@ class HTMLText(HTMLParser):
         self.wrapped = False    # inside a <button> that is skipped, so a heading in it can still be read
         self.perma = None       # where the text of an <a href="#x"> in a heading or <dt> starts in buf
         self.head = False       # inside a heading or <dt>
+        self.in_cell = False    # inside a <td> or <th> of the open row
 
     def flush(self):
         if self.cells is not None:   # inside a table row: blocks within a cell only add a space
@@ -631,10 +632,12 @@ class HTMLText(HTMLParser):
         if tag == "sub" and self.buf and self.buf[-1][-1:].isalnum():   # tf<sub>td</sub> reads tf_td, not tftd
             self.buf.append("_")
         if tag in ("td", "th"):
+            self.end_cell()   # </td> may be left out
             if self.cells is not None:
-                self.buf = []
+                self.buf, self.in_cell = [], True
             return
         if tag == "tr":
+            self.end_row()    # </tr> may be left out, or this is a table set inside a cell of the open row
             self.flush()
             self.cells = []
             self.row_pres = []
@@ -710,22 +713,11 @@ class HTMLText(HTMLParser):
             if self._a[0].startswith("#"):
                 self.local_link = self.links[-1][1]
             self._a = None
-        if tag in ("td", "th") and self.cells is not None:
-            self.cells.append(clean("".join(self.buf)))
-            self.buf = []
+        if tag in ("td", "th"):
+            self.end_cell()
             return
-        if tag == "tr" and self.cells is not None:
-            cells = self.cells
-            self.cells = None
-            while cells and not cells[-1]:
-                cells.pop()
-            if any(cells):
-                self.paras.append(Para("row", "\t".join(cells)))
-            for t in self.row_pres:
-                self.paras.append(Para("pre", t))
-            self.row_pres = []
-            self.buf = []
-            return
+        if tag in ("tr", "table"):
+            self.end_row()
         if tag in BLOCK:
             if tag == "pre" and self.cells is not None and self.pre == 1:
                 t = "".join(self.buf).replace("\r\n", "\n").replace("\r", "\n").replace("\u00a0", " ").strip()
@@ -741,6 +733,27 @@ class HTMLText(HTMLParser):
                 self.pre = max(0, self.pre - 1)
             elif tag == "blockquote":
                 self.quote = max(0, self.quote - 1)
+
+    def end_cell(self):
+        if self.cells is None:   # what follows a table inside this cell, or a cell outside any row
+            self.flush()
+        elif self.in_cell:
+            self.cells.append(clean("".join(self.buf)))
+            self.buf, self.in_cell = [], False
+
+    def end_row(self):
+        if self.cells is None:
+            return
+        self.end_cell()
+        cells, self.cells = self.cells, None
+        while cells and not cells[-1]:
+            cells.pop()
+        if any(cells):
+            self.paras.append(Para("row", "\t".join(cells)))
+        for t in self.row_pres:
+            self.paras.append(Para("pre", t))
+        self.row_pres = []
+        self.buf = []
 
     def handle_data(self, data):
         if self.in_title:
@@ -777,8 +790,7 @@ class HTMLText(HTMLParser):
         super().close()
         if self.button is not None:
             self.handle_endtag("button")
-        if self.cells is not None:
-            self.handle_endtag("tr")
+        self.end_row()
         self.flush()
 
 

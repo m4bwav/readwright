@@ -1012,6 +1012,22 @@ class TestFormats(Base):
         self.assertIn(r["sentence"], p.read_text(encoding="utf-8"))
         self.assertEqual(rw.split_sentences('He said "Go." Then 3 left! ok? Fine'), ['He said "Go."', "Then 3 left! ok?", "Fine"])
 
+    def test_rank_prints_what_follows_a_short_hit(self):   # the query matches the heading or the label; the answer is the line below it
+        p = self.f("pool.md")
+        p.write_text("# Pool\n\nOpening hours\n\nMay to June\n\n9 am to 6 pm, closed on Mondays and holidays\n\nBring your own towel and a lock.\n\n"
+                     "The pool keeps shorter opening hours when a school has booked all of the lanes for its swimming lessons.\n\n"
+                     "# Opening\n\nThe cafe opens at noon.\n", encoding="utf-8")
+        code, out, _ = cli("rank", p, "opening", "hours", "--paras", "--section", "1")
+        self.assertEqual(code, 0)
+        self.assertIn("Opening hours\n       + May to June\n       + 9 am to 6 pm, closed on Mondays and holidays\n", out)
+        self.assertNotIn("towel", out)   # 15 words are reached above it
+        r = json.loads(cli("rank", p, "opening", "hours", "--sentences", "--json")[1])["results"]
+        self.assertEqual([(x["words"], x["below"]) for x in r], [(2, ["May to June", "9 am to 6 pm, closed on Mondays and holidays"]),
+                                                                 (19, []), (1, ["The cafe opens at noon."])])   # it stops where the section ends
+        out = cli("rank", p, "opening", "hours", "Mondays", "--paras")[1]
+        self.assertEqual(out.count("closed on Mondays and holidays"), 1, out)   # printed below a hit or as a hit, not both
+        self.assertNotIn("       + ", cli("rank", p, "opening", "hours", "--paras", "--below", "0")[1])
+
     def test_rank_body_leaves_out_notes_and_bibliography(self):
         p = self.f("hist.md")
         p.write_text("# Prices\n\n" + "Inflation rose with wages. " * 40 + "\n\n# NOTES\n\nInflation inflation inflation.\n\n"

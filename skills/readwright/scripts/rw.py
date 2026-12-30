@@ -6411,6 +6411,7 @@ def back_matter_start(doc) -> int:
     return 0
 
 
+# harvestwright: unclecode-crawl4ai https://github.com/unclecode/crawl4ai tier - 2026-12-30
 def text_below(paras: list, j: int, least: int, width: int, printed: set) -> list:
     """What follows paragraph j when that has fewer than `least` words: a heading, label or question matches the query,
     and the answer is the line below it. Stops at `least` words in all, or at a paragraph printed before; each one cut at width."""

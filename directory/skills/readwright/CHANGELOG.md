@@ -3,7 +3,7 @@
 Every change to [SKILL.md](SKILL.md) and its companions, newest first, each with the reason. Reasons cite findings in [RESEARCH.md](RESEARCH.md) (`R-`), lessons in [LEARNINGS.md](LEARNINGS.md) (`L-`), and test runs in [TESTS.md](TESTS.md) (`T-`). State in `evergreen.json`. Protocol: MAINTENANCE.md.
 
 ### C-20261230-3 · 2026-12-30 · `rank` prints the text below a heading that wins (0.77.0)
-- With `--paras` or `--sentences`, a hit of fewer than 15 words, often a heading, a label or a question, also prints what follows it, up to 15 words in all. `--below N` changes the number, `--below 0` turns it off.
+- With `--paras` or `--sentences`, a hit of fewer than 15 words, often a heading, a label or a question, also prints the paragraphs that follow it, until there are 15 words or more in all. `--below N` changes the number, `--below 0` turns it off. It can run on into the next heading, and a paragraph in Chinese or Japanese counts as a short hit.
 - because: on eight web pages with 42 questions, `rank --paras --top 5` found 28 answers before and 35 now, for 278 tokens a question instead of 189. The lesson comes from crawl4ai's BM25 page filter, which weights headings (https://github.com/unclecode/crawl4ai).
 - files: scripts/rw.py (`text_below`, `cmd_rank`), SKILL.md, tests/test_rw.py (one test)
 

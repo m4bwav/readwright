@@ -2,6 +2,11 @@
 
 Every change to [SKILL.md](SKILL.md) and its companions, newest first, each with the reason. Reasons cite findings in [RESEARCH.md](RESEARCH.md) (`R-`), lessons in [LEARNINGS.md](LEARNINGS.md) (`L-`), and test runs in [TESTS.md](TESTS.md) (`T-`). State in `evergreen.json`. Protocol: MAINTENANCE.md.
 
+### C-20261230-1 · 2026-12-30 · Web pages and HTML mail: tables with missing or extra tags, and tables inside a cell, are read (0.77.1)
+- When a page left out `</td>` or `</tr>`, as HTML allows, only the text before the first table was printed: the table and everything after it were gone. A table set inside a table cell lost the cell's text before it. Text in a row but in no cell, from a forgotten `<td>`, was printed only in some places; it is a cell of its own now. Text before a listing in a cell is no longer lost when the cell ends before the listing does.
+- because: on the HTML Standard's index page 2,567 of 2,679 pieces of text were missing, and on a national park's opening-dates page the lines that say when the park is open. On 9,000 generated pages with table tags removed or doubled, 5,518 lost words before and none does now. Found while comparing the output with crawl4ai's page filters (https://github.com/unclecode/crawl4ai).
+- files: scripts/rw.py (`HTMLText`: `end_cell`, `end_row`), tests/test_rw.py (four tests)
+
 ### C-20261230-3 · 2026-12-30 · `rank` prints the text below a heading that wins (0.77.0)
 - With `--paras` or `--sentences`, a hit of fewer than 15 words, often a heading, a label or a question, also prints the paragraphs that follow it, until there are 15 words or more in all. `--below N` changes the number, `--below 0` turns it off. It can run on into the next heading, and a paragraph in Chinese or Japanese counts as a short hit.
 - because: on eight web pages with 42 questions, `rank --paras --top 5` found 28 answers before and 35 now, for 278 tokens a question instead of 189. The lesson comes from crawl4ai's BM25 page filter, which weights headings (https://github.com/unclecode/crawl4ai).

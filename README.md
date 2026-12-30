@@ -77,6 +77,8 @@ claude plugin marketplace add ./readwright
 claude plugin install readwright@readwright
 ```
 
+Google Antigravity: `agy plugin install https://github.com/m4bwav/readwright`.
+
 Other agents that read Agent Skills (`SKILL.md`): link or copy `skills/readwright` into their skills folder (`~/.claude/skills/`, `~/.agents/skills/`). The tool alone needs only Python: `python skills/readwright/scripts/rw.py --help`.
 
 ## Works with

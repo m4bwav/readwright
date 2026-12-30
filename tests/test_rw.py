@@ -630,6 +630,19 @@ class TestFormats(Base):
         return [(p.kind, p.text) for p in rw.html_paras(html).paras]
 
     # harvestwright: firecrawl https://github.com/firecrawl/firecrawl tier - 2026-12-23 (the next three tests)
+    def test_an_element_left_open_does_not_hide_the_rest(self):   # a page that opens four <nav> and closes one printed nothing
+        for open_, left in (("<div><nav><ul><li>Home</li></ul><div>Menu</div></div>", []),
+                            ("<p>Save <button>Share</p>", ["Save"]),
+                            ("<table><tr><td>Fee <svg><path d='M0'/></td><td>$85</td></tr></table>", ["Fee\t$85"])):
+            h = rw.html_paras(f"<body>{open_}<h1>Title</h1><p>Body text.</p></body>")
+            self.assertEqual([p.text for p in h.paras], left + ["Title", "Body text."])
+        h = rw.html_paras("<nav><a>Home</a></span> <div>Menu</div></nav><p>Body text.</p>")   # a stray </span> ends nothing
+        self.assertEqual([p.text for p in h.paras], ["Body text."])
+
+    def test_head_may_leave_out_its_end_tag(self):
+        h = rw.html_paras("<html><head><title>T</title><style>p {}</style><body><p>Hello.</p></body></html>")
+        self.assertEqual((h.title, [p.text for p in h.paras]), ("T", ["Hello."]))
+
     def test_question_set_as_a_button_is_the_heading(self):
         # accordions (Bootstrap, W3C ARIA patterns): the answer printed without its question
         self.assertEqual(self.heads('<h2>Care</h2><h3><button aria-expanded="false"><span>How long</span> does it take?<svg><title>v</title></svg>'

@@ -739,7 +739,7 @@ class HTMLText(HTMLParser):
                 t = "".join(self.buf).replace("\r\n", "\n").replace("\r", "\n").replace("\u00a0", " ").strip()
                 if t:
                     self.row_pres.append(t)
-                self.buf = [self.cell_lead]
+                self.buf, self.cell_lead = [self.cell_lead], ""
             self.flush()
             if tag in HEADINGS or tag == "dt":
                 self.head = False
@@ -754,10 +754,10 @@ class HTMLText(HTMLParser):
         if self.cells is None:   # what follows a table inside this cell, or a cell outside any row
             self.flush()
             return
-        text = clean("".join(self.buf))
+        text = clean(f"{self.cell_lead} {''.join(self.buf)}")   # the cell may end before the <pre> in it does
         if text or self.in_cell:   # text in the row but in no open cell: its <td> was forgotten, or a </td> came too soon
             self.cells.append(text)
-        self.buf, self.in_cell = [], False
+        self.buf, self.in_cell, self.cell_lead = [], False, ""
 
     def end_row(self):
         if self.cells is None:

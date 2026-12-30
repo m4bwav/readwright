@@ -464,6 +464,16 @@ class TestEpub(Base):
             h = rw.html_paras(f"<table><tr><th>Ticket</th><th>Price</th></tr><tr>{row}</tr></table><p>End.</p>")
             self.assertEqual([p.text for p in h.paras], ["Ticket\tPrice", text, "End."])
 
+    def test_text_before_a_listing_in_a_cell_is_printed_once(self):   # whatever ends the cell: its own end, the table's, or a table in the listing
+        for table, texts in (("<table><tr><td>Start it with: <pre>demo --run</table></pre></td></tr></table>", ["Start it with: demo --run"]),
+                             ("<table><tr><td>Start it with: <pre>demo --run</pre></td></tr></table><p>A row starts with</p><pre><tr></pre>",
+                              ["Start it with:", "demo --run", "A row starts with"]),
+                             ("<table><tr><td>Start it with: <pre>demo --run <table><tr><td>flag</td></tr></table></pre></td><td>any shell</td></tr></table>",
+                              ["Start it with: demo --run", "flag", "any shell"]),
+                             ("<table><tr><td>Start it with: <pre>demo --run</td><td>any shell</td></tr></table>", ["Start it with: demo --run\tany shell"])):
+            h = rw.html_paras(f"<h1>Usage</h1>{table}<p>After.</p>")
+            self.assertEqual([p.text for p in h.paras], ["Usage"] + texts + ["After."])
+
     def test_a_table_inside_a_cell_keeps_the_text_around_it(self):   # page layout set as a table, or a data cell with a table of its own
         h = rw.html_paras("<table><tr><td><h2>Hours</h2><p>Open all year.</p><table><tr><td>Lodge</td><td>May 7</td></tr></table>Call ahead.</td>"
                           "<td>Side note</td></tr></table>")

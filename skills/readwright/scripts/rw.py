@@ -60,7 +60,7 @@ from pathlib import Path
 from urllib.parse import unquote, urldefrag
 import xml.etree.ElementTree as ET
 
-VERSION = "0.76.1"
+VERSION = "0.77.0"
 BIG_SECTION_CHARS = 200_000
 
 MB = 1024 * 1024
@@ -6444,7 +6444,7 @@ def back_matter_start(doc) -> int:
 # harvestwright: unclecode-crawl4ai https://github.com/unclecode/crawl4ai tier - 2026-12-30
 def text_below(paras: list, j: int, least: int, width: int, printed: set) -> list:
     """What follows paragraph j when that has fewer than `least` words: a heading, label or question matches the query,
-    and the answer is the line below it. Stops at `least` words in all, or at a paragraph printed before; each one cut at width."""
+    and the answer is the line below it. Stops once there are `least` words or more in all, or at a paragraph printed before; each one cut at width."""
     out, n = [], len(paras[j].text.split())
     while n < least and j + 1 < len(paras) and j + 1 not in printed:
         j += 1
@@ -7090,7 +7090,7 @@ def main(argv=None) -> int:
     p.add_argument("--paras", action="store_true", help="rank paragraphs instead of sections")
     p.add_argument("--sentences", action="store_true", help="rank paragraphs and show each one's best-scoring sentence as printed, between >> <<, with --context sentences either side")
     p.add_argument("--context", type=int, default=1, help="sentences shown either side with --sentences (default 1)")
-    p.add_argument("--below", type=int, default=15, metavar="N", help="with --paras or --sentences: a hit of fewer than N words also prints what follows it, up to N words in all (default 15, 0 for none)")
+    p.add_argument("--below", type=int, default=15, metavar="N", help="with --paras or --sentences: a hit of fewer than N words also prints the paragraphs that follow it, until there are N words or more in all (default 15, 0 for none)")
     p.add_argument("--body", action="store_true", help="leave out everything from a NOTES, BIBLIOGRAPHY or INDEX section on")
     p.add_argument("--top", "--limit", dest="top", type=int, default=10, help="results shown (default 10)")
     p.add_argument("--width", type=int, default=300, help="characters of each paragraph shown with --paras")

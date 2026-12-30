@@ -2,6 +2,26 @@
 
 Every change to [SKILL.md](SKILL.md) and its companions, newest first, each with the reason. Reasons cite findings in [RESEARCH.md](RESEARCH.md) (`R-`), lessons in [LEARNINGS.md](LEARNINGS.md) (`L-`), and test runs in [TESTS.md](TESTS.md) (`T-`). State in `evergreen.json`. Protocol: MAINTENANCE.md.
 
+### C-20261230-3 · 2026-12-30 · `rank` prints the text below a heading that wins (0.77.0)
+- With `--paras` or `--sentences`, a hit of fewer than 15 words, often a heading, a label or a question, also prints the paragraphs that follow it, until there are 15 words or more in all. `--below N` changes the number, `--below 0` turns it off. It can run on into the next heading, and a paragraph in Chinese or Japanese counts as a short hit.
+- because: on eight web pages with 42 questions, `rank --paras --top 5` found 28 answers before and 35 now, for 278 tokens a question instead of 189. The lesson comes from crawl4ai's BM25 page filter, which weights headings (https://github.com/unclecode/crawl4ai).
+- files: scripts/rw.py (`text_below`, `cmd_rank`), SKILL.md, tests/test_rw.py (one test)
+
+### C-20261230-2 · 2026-12-30 · Web pages: an element left open no longer hides the rest (0.77.0)
+- When a page opened a menu, a button or an icon and never closed it, or left out `</head>` as HTML allows, nothing after that point was printed. The rest of the page is read now.
+- because: go.dev's Effective Go opens four `<nav>` and closes one, and printed 0 of its 16,359 words. Found while comparing the output with crawl4ai's page filters (https://github.com/unclecode/crawl4ai).
+- files: scripts/rw.py (`HTMLText`: `hidden`, `unhide`), tests/test_rw.py (two tests)
+
+### C-20261223-2 · 2026-12-23 · Web pages: accordion questions are read, permalink signs beside headings are not (0.77.0)
+- FAQ pages that set each question as a button inside a heading printed the answers without the questions. A button that is a whole heading, or holds one, is now read as the heading; other buttons are still skipped. A link beside a heading or `<dt>` that shows only `¶`, `#`, `§` or a link sign is dropped, so a title no longer reads `Descaling¶`.
+- because: Firecrawl (https://github.com/firecrawl/firecrawl) has rules for both in its page cleaner. On ten public pages 0 of 29 accordion questions were read before and 29 after; 90 headings carried a permalink sign before and none after.
+- files: scripts/rw.py (`HTMLText`, `PERMALINK`), references/formats.md, tests/test_rw.py (three tests), directory/ (rebuilt)
+
+### C-20261223-1 · 2026-12-23 · `rank` finds C#, F# and C++ by name (0.77.0)
+- `rank "C#"` stopped with "no words left after stop words", even in a book about C#: only letters and digits were read, and a lone letter is dropped as noise. A letter followed by # or ++ is now a word of its own, also in C++17 and C#/C++. PR#12, x+y and a drive letter are read as before.
+- because: github.com/sickn33/agentic-awesome-skills repaired the same fault in its own search. On its 3,913 skill descriptions, 9 name C# and 9 name C++: 0 of 18 found before, 18 of 18 after, nothing else returned.
+- files: scripts/rw.py (`rank_terms`), tests/test_rw.py (one test)
+
 ### C-20261222-1 · 2026-12-22 · A printed sign no longer counts as a page break in a PDF (0.76.1)
 - Some fonts map a sign, a Greek beta for one, to the character that also means "new page". Xpdf's `pdftotext`, the one Git for Windows ships, prints it, and `rw.py` split the page there: every later page, printed page number and page-based section was off. When a break does not follow a line end, or there are more breaks than pages, `rw.py` now extracts the text once more without page breaks, keeps the true ones, and shows the sign as `�`. `info` says how many there are and on which page the first one is; the dots of a contents page, which some books print as the same mark, are not counted. Poppler's `pdftotext` drops such a sign without a word, so there the count is unknown.
 - because: L-093. Of 112 PDFs in a personal library 3 were hit, by 6, 16 and 754 signs: 881 pages had split into 897, 692 into 1,446 and 464 into 470. All three now give the right number, and on the first one all 881 pages match a split made separately. The other 109 come out byte for byte the same and cost no second extraction. 120 made-up PDFs with the sign at page starts, page ends and in runs: none split wrongly. Checked again on 40 other PDFs drawn at random: page counts right and text byte for byte the same in all 39 that open.

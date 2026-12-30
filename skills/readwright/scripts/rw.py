@@ -490,6 +490,7 @@ class HTMLText(HTMLParser):
         self.kind = "p"
         self.level = 0
         self.skip = 0
+        self.hidden: list[str] = []   # tags opened since skipping began, the skipped element first
         self.pre = 0
         self.code_div = None   # [tag, depth] while inside a block that CODE_DIV names
         self.quote = 0
@@ -515,6 +516,10 @@ class HTMLText(HTMLParser):
         self.wrapped = False    # inside a <button> that is skipped, so a heading in it can still be read
         self.perma = None       # where the text of an <a href="#x"> in a heading or <dt> starts in buf
         self.head = False       # inside a heading or <dt>
+
+    def unhide(self):   # harvestwright: unclecode-crawl4ai https://github.com/unclecode/crawl4ai tier - 2026-12-30
+        self.skip, self.wrapped = 0, False
+        self.hidden.clear()
 
     def flush(self):
         if self.cells is not None:   # inside a table row: blocks within a cell only add a space
@@ -571,6 +576,8 @@ class HTMLText(HTMLParser):
         if tag == "math" and not self.skip:   # MathML is skipped; say so, with its alttext when it has one
             alt = clean(a.get("alttext") or "")
             self.buf.append(f" [math: {alt}] " if alt else " [math omitted] ")
+        if self.skip == 1 and self.hidden[0] == "head" and tag in BLOCK:   # </head> may be left out
+            self.unhide()
         if self.wrapped and self.skip == 1 and tag in HEADINGS:   # <button><h3>Question</h3></button>
             self.skip = 0
         elif tag == "button" and not self.skip:
@@ -578,10 +585,11 @@ class HTMLText(HTMLParser):
                 self.button = []
                 return
             self.wrapped = True
-        if tag in SKIP:
-            self.skip += 1
+        self.skip += tag in SKIP
+        if self.skip:
+            self.hidden.append(tag)
             return
-        if self.skip or self.button is not None:
+        if self.button is not None:
             return
         for key in ("id", "name"):
             if a.get(key) and (key == "id" or tag == "a"):
@@ -670,14 +678,22 @@ class HTMLText(HTMLParser):
             self.button = None
             return
         if tag == "button" and not self.skip:   # the heading that opened the button up again left it unskipped
-            self.wrapped = False
+            self.unhide()
             return
-        if tag in SKIP:
-            self.skip = max(0, self.skip - 1)
+        if self.skip and tag in self.hidden:
+            while self.skip:
+                last = self.hidden.pop()
+                self.skip -= last in SKIP
+                if last == tag:
+                    break
             self.wrapped = self.wrapped and tag != "button"
             return
-        if self.skip:
+        if tag in SKIP:
             return
+        if self.skip:
+            if tag not in BLOCK and tag not in ("td", "th"):
+                return
+            self.unhide()   # it closes what stands around a <nav>, <button> or <svg> that the page forgot to close
         if tag in HEADINGS and self.button is not None:   # a button never closed ends with its heading
             self.said, self.button = f"{self.said} {''.join(self.button)}", None
         if self.button is not None:

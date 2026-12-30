@@ -753,9 +753,11 @@ class HTMLText(HTMLParser):
     def end_cell(self):
         if self.cells is None:   # what follows a table inside this cell, or a cell outside any row
             self.flush()
-        elif self.in_cell:
-            self.cells.append(clean("".join(self.buf)))
-            self.buf, self.in_cell = [], False
+            return
+        text = clean("".join(self.buf))
+        if text or self.in_cell:   # text in the row but in no open cell: its <td> was forgotten, or a </td> came too soon
+            self.cells.append(text)
+        self.buf, self.in_cell = [], False
 
     def end_row(self):
         if self.cells is None:

@@ -455,6 +455,15 @@ class TestEpub(Base):
         h = rw.html_paras("<table><thead><tr><th>Item<th>Fee<tbody><tr><td>Deck<td>$85<tr><td>Fence<td>$40")
         self.assertEqual([p.text for p in h.paras], rows)
 
+    def test_text_in_a_row_but_outside_its_cells_is_printed(self):   # a forgotten <td>, or one </td> too many
+        for row, text in (("<td>Adult</td>$10</td>", "Adult\t$10"), ("Child</td><td>$5</td>", "Child\t$5"),
+                          ("<td>Monday</td><td>9 to 5</td> (closed 12 to 1)</td>", "Monday\t9 to 5\t(closed 12 to 1)"),
+                          ("Child<td>$5</td>", "Child\t$5"), ("<td>Adult</td> or senior <td>$8</td>", "Adult\tor senior\t$8"),
+                          ("<td>Family</td><td>$22</td> a day", "Family\t$22\ta day"),
+                          ("<td>Pass</td></td> <td></td><td>$40</td>", "Pass\t\t$40")):   # an empty cell keeps its place, a stray </td> makes none
+            h = rw.html_paras(f"<table><tr><th>Ticket</th><th>Price</th></tr><tr>{row}</tr></table><p>End.</p>")
+            self.assertEqual([p.text for p in h.paras], ["Ticket\tPrice", text, "End."])
+
     def test_a_table_inside_a_cell_keeps_the_text_around_it(self):   # page layout set as a table, or a data cell with a table of its own
         h = rw.html_paras("<table><tr><td><h2>Hours</h2><p>Open all year.</p><table><tr><td>Lodge</td><td>May 7</td></tr></table>Call ahead.</td>"
                           "<td>Side note</td></tr></table>")

@@ -6427,6 +6427,20 @@ def back_matter_start(doc) -> int:
     return 0
 
 
+# harvestwright: unclecode-crawl4ai https://github.com/unclecode/crawl4ai tier - 2026-12-30
+def text_below(paras: list, j: int, least: int, width: int, printed: set) -> list:
+    """What follows paragraph j when that has fewer than `least` words: a heading, label or question matches the query,
+    and the answer is the line below it. Stops at `least` words in all, or at a paragraph printed before; each one cut at width."""
+    out, n = [], len(paras[j].text.split())
+    while n < least and j + 1 < len(paras) and j + 1 not in printed:
+        j += 1
+        if len(paras[j].text) <= width:   # a longer one may still be a hit of its own, for a sentence past the cut
+            printed.add(j)
+        out.append(paras[j].text[:width])
+        n += len(paras[j].text.split())
+    return out
+
+
 def cmd_rank(a) -> int:
     if not os.path.isfile(a.file) and any(os.path.isfile(q) for q in a.query):
         raise RWError(f"no such file: {a.file}; the file goes first: rank FILE WORDS")
@@ -6452,9 +6466,11 @@ def cmd_rank(a) -> int:
     uq = list(dict.fromkeys(query))
     missing = [t for t in uq if not any(t in u[2] for u in units)]
     hit = [k for k, sc in enumerate(scores) if sc > 0]
-    rows = []
-    for k in sorted(hit, key=lambda k: -scores[k])[: a.top]:
+    rows, printed = [], collections.defaultdict(set)
+    for k in sorted(hit, key=lambda k: -scores[k]):
         i, j, terms = units[k]
+        if len(rows) == a.top or j in printed[i]:
+            continue
         s = doc.sections[i - 1]
         c = collections.Counter(terms)
         r = {"section": i, "title": s.title, "para": None if j is None else j + 1, "score": round(scores[k], 2),
@@ -6463,6 +6479,9 @@ def cmd_rank(a) -> int:
             r.update(best_sentence(s.paras[j].text, query, a.k1, a.b, a.context))
         elif j is not None:
             r["text"] = s.paras[j].text[: a.width]
+        if j is not None:
+            printed[i].add(j)
+            r["below"] = text_below(s.paras, j, a.below, a.width, printed[i])
         rows.append(r)
     if a.json:
         print(json.dumps({"query": uq, "missing": missing, "results": rows}, ensure_ascii=False, indent=1))
@@ -6475,6 +6494,8 @@ def cmd_rank(a) -> int:
             print("         " + " ".join(r["text"].split()) + (" ..." if len(r["text"]) >= a.width else ""))
         if "sentence" in r:
             print("         " + " ".join(x for x in (r["before"], ">>" + r["sentence"] + "<<", r["after"]) if x))
+        for t in r.get("below", []):
+            print("       + " + " ".join(t.split()) + (" ..." if len(t) >= a.width else ""))
     print(f"[query terms: {' '.join(uq)}" + (f"; not in the book: {' '.join(missing)}" if missing else "")
           + f"; showed {len(rows)} of {len(hit)} with a hit"
           + ("; read the top one with read --section N, or add --paras for paragraphs, --sentences for the best sentence"
@@ -7055,6 +7076,7 @@ def main(argv=None) -> int:
     p.add_argument("--paras", action="store_true", help="rank paragraphs instead of sections")
     p.add_argument("--sentences", action="store_true", help="rank paragraphs and show each one's best-scoring sentence as printed, between >> <<, with --context sentences either side")
     p.add_argument("--context", type=int, default=1, help="sentences shown either side with --sentences (default 1)")
+    p.add_argument("--below", type=int, default=15, metavar="N", help="with --paras or --sentences: a hit of fewer than N words also prints what follows it, up to N words in all (default 15, 0 for none)")
     p.add_argument("--body", action="store_true", help="leave out everything from a NOTES, BIBLIOGRAPHY or INDEX section on")
     p.add_argument("--top", "--limit", dest="top", type=int, default=10, help="results shown (default 10)")
     p.add_argument("--width", type=int, default=300, help="characters of each paragraph shown with --paras")

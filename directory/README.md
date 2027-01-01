@@ -39,7 +39,11 @@ python skills/readwright/scripts/rw.py toc   book.epub
 python skills/readwright/scripts/rw.py read  book.epub --section 43-44
 python skills/readwright/scripts/rw.py read  book.epub --title "siege" --max-chars 2000
 python skills/readwright/scripts/rw.py grep  book.epub "Ravenmoor" -C 1 --max 3
+python skills/readwright/scripts/rw.py rank  book.epub "frozen cable" --paras --top 3
+python skills/readwright/scripts/rw.py quotes book.epub "the words you mean to quote"
+python skills/readwright/scripts/rw.py facts check notes.jsonl --book book.epub
 python skills/readwright/scripts/rw.py dump  book.epub --out scratch/book.txt
+python skills/readwright/scripts/rw.py ocr   scan.pdf
 python skills/readwright/scripts/rw.py page  book.pdf 40-42 --out-dir scratch
 python skills/readwright/scripts/rw.py formats
 ```
@@ -48,11 +52,16 @@ python skills/readwright/scripts/rw.py formats
 - `toc`: numbered sections with titles and word counts, indented by level (`--ids` adds each section's id; `--depth 1` lists only parts and chapters with rolled-up word counts, and a bare chapter-number section is merged into the title as `Ch. N: Title`; `--group` folds the pages of a PDF with no outline into ranges by running head). EPUB titles come from the book's own navigation, DOCX and ODT titles from heading styles, HTML titles from h1 to h3, and text files from their headings or CHAPTER lines. When a converter has lost the outline (calibre's FB2 output keeps chapter titles as plain paragraphs), long or untitled sections are split at their CHAPTER lines.
 - `read`: the chosen sections (`--section N`, `N-M`, `N,M`, a mix such as `61,80,189-190`, or `--title REGEX`), each under a header line with its position in the book. When a title match is a chapter's short title page, the next section comes with it; `--with-next` asks for that on any selection. Output stops at `--max-chars` (25,000 by default, under the 30,000 characters Claude Code shows of a command's output) and says how to continue. With no selector and a text over the limit, `read` refuses, exits with code 2 and prints the table of contents instead.
 - `grep`: matching paragraphs with section and paragraph numbers, trimmed around the match, with `-C` paragraphs of context, `--after N` paragraphs after each hit (the code under the sentence that names it), `-i`, `-F`, `--max` and `--count`.
+- `rank`: the sections, or with `--paras` the paragraphs, that fit a few topic words best. A short hit such as a heading prints the text below it too.
+- `quotes`: whether each quote stands in the book, and the closest paragraph when it does not.
+- `facts`: a findings file for a long read. Each finding cites a section and paragraph, a correction supersedes it, and `facts check` holds the quotes against the book (exit 3 when one is wrong).
+- `note`, `terms`, `image`: the endnote behind a marker, the words of a glossary, and a picture written to a file.
 - `dump`: the whole text to a file with section markers, so an agent can use its own search tools on it. Dump writes to stdout only for texts under 25,000 characters.
+- `ocr`: a scan read once, so that the other commands have text. It takes Unlimited-OCR-2 or PaddleOCR when you set them up, else the OCR of Windows, or tesseract.
 - `page`: PDF pages rendered to PNG files with mutool or pdftoppm (`--dpi`, default 60), to look at plates, tables or a doubtful text layer.
 - `formats`: what is built in and which external tools this machine has.
 
-`info`, `toc`, `grep` and `formats` also take `--json`. Output is UTF-8 with LF line endings on every platform, including Windows consoles. `scripts/rw.sh` and `scripts/rw.ps1` are launchers for macOS/Linux and Windows. Conversions through external tools are cached in the system temp folder, so a second command on the same MOBI or PDF is fast.
+`info`, `toc`, `grep`, `rank`, `quotes`, `facts` and `formats` also take `--json`. The wiki page [Reading a book](https://github.com/m4bwav/readwright/wiki/Reading-a-Book) runs them on a small book. Output is UTF-8 with LF line endings on every platform, including Windows consoles. `scripts/rw.sh` and `scripts/rw.ps1` are launchers for macOS/Linux and Windows. Conversions through external tools are cached in the system temp folder, so a second command on the same MOBI or PDF is fast.
 
 On a 1.3 MB EPUB novel (80 sections, 202,000 words) each command takes about 0.3 seconds on a 2026 Windows desktop. A MOBI or AZW3 takes 1.4 to 2.8 seconds the first time (calibre converts it) and 0.23 seconds after that.
 
@@ -103,7 +112,7 @@ Other agents that read Agent Skills (`SKILL.md`): link or copy `skills/readwrigh
 
 ## Privacy
 
-readwright runs on your machine and sends nothing anywhere. `rw.py` uses only the Python standard library and makes no network connections. It reads the file you name, prints text to the agent, and writes a file only when asked to (`dump`, `--out`). For PDF, MOBI, AZW3, KFX and old Office files it runs converters you installed yourself (poppler, MuPDF, calibre, LibreOffice, antiword, pandoc, markitdown) as local programs and gives them the file path. Their output is cached under the system temp folder so the next command is fast. It reads no credentials. The environment variables it reads are its own settings (`RW_MAX_MB`, `RW_PATH_ONLY`, `RW_HIDE_TOOLS`) and the standard install folders it searches for those converters.
+readwright runs on your machine and sends nothing anywhere. `rw.py` uses only the Python standard library and makes no network connections. It reads the file you name, prints text to the agent, and writes a file only when asked to (`dump`, `--out`). For PDF, MOBI, AZW3, KFX and old Office files it runs converters you installed yourself (poppler, MuPDF, calibre, LibreOffice, antiword, pandoc, markitdown, and for scans an OCR engine) as local programs and gives them the file path. Their output is cached under the system temp folder so the next command is fast; OCR text is kept in `.readwright/ocr` in your home folder. It reads no credentials. The environment variables it reads are its own settings (`RW_MAX_MB`, `RW_PATH_ONLY`, `RW_HIDE_TOOLS`, `RW_KEEP_FOOTERS`, `READWRIGHT_OCR_DIR` and the three that name an OCR engine, `READWRIGHT_PADDLE_PYTHON`, `READWRIGHT_UNLIMITED_PYTHON`, `READWRIGHT_UNLIMITED_MODEL`) and the standard install folders it searches for those converters.
 
 The only network use is in the developer tests, never in the skill: `tests/real_files.py`, `tests/measure_tokens.py` and the `action-2` eval fixture download public-domain books from Project Gutenberg when you run them. What you read with readwright goes into your agent's context, so it reaches whatever model provider your agent already uses, as any file the agent opens would.
 
